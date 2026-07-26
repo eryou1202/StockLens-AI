@@ -12,6 +12,7 @@ import pandas as pd
 from src.ml.ml_evaluator import MLEvaluator
 from src.ml.ml_preprocess import MLPreprocessor
 from src.ml.ml_trainer import MLTrainer
+from src.ml.walk_forward import mature_training_mask
 
 
 WINDOW_COLUMNS = [
@@ -110,7 +111,14 @@ def _evaluate_window(
     min_valid_samples: int,
     window_id: str,
 ) -> dict[str, Any]:
-    train_mask = dates.le(train_end) & target_values.notna()
+    train_mask = mature_training_mask(
+        dates,
+        target_values,
+        target,
+        train_end,
+        max_sample_date=train_end,
+        trading_dates=dates,
+    )
     valid_mask = dates.ge(valid_start) & dates.le(valid_end) & target_values.notna()
     train = frame.loc[train_mask].copy()
     valid = frame.loc[valid_mask].copy()

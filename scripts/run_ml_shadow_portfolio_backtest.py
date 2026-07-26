@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from src.ml.ml_preprocess import MLPreprocessor
+from src.ml.walk_forward import mature_training_mask
 
 
 DAILY_COLUMNS = [
@@ -77,7 +78,14 @@ def _train_model(
     train_end: pd.Timestamp,
     min_train_samples: int,
 ) -> tuple[Any, list[str]] | None:
-    train = frame.loc[dates.le(train_end) & target_values.notna()].copy()
+    train = frame.loc[mature_training_mask(
+        dates,
+        target_values,
+        target,
+        train_end,
+        max_sample_date=train_end,
+        trading_dates=dates,
+    )].copy()
     if len(train) < min_train_samples:
         return None
     preprocessor = MLPreprocessor()

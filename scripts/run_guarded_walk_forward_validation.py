@@ -14,6 +14,7 @@ import pandas as pd
 from scripts.run_walk_forward_validation import _bucket_value, _mean, _structure_status
 from src.ml.ml_evaluator import MLEvaluator
 from src.ml.ml_preprocess import MLPreprocessor
+from src.ml.walk_forward import mature_training_mask
 from src.ml.ml_scoring_guard import MLScoringGuard
 
 
@@ -97,7 +98,14 @@ def _evaluate_window(
     min_valid_samples: int,
     window_id: str,
 ) -> dict[str, Any]:
-    train = frame.loc[dates.le(train_end) & target_values.notna()].copy()
+    train = frame.loc[mature_training_mask(
+        dates,
+        target_values,
+        target,
+        train_end,
+        max_sample_date=train_end,
+        trading_dates=dates,
+    )].copy()
     valid = frame.loc[
         dates.ge(valid_start) & dates.le(valid_end) & target_values.notna()
     ].copy()

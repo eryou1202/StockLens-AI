@@ -7,6 +7,7 @@ from rich.console import Console
 from rich.table import Table
 from src.ai.file_ai_info_engine import FileAIInfoEngine
 from src.config.settings import load_settings
+from src.data.market_data_provider import MarketDataProvider
 from src.data.provider_factory import create_market_data_provider
 from src.data.realtime_quote_provider import RealtimeQuoteProvider
 from src.data.symbol_name_resolver import SymbolNameResolver
@@ -23,11 +24,14 @@ def build_open_position_sell_signals(
     as_of_time: datetime | None = None,
     use_cache: bool = False,
     force_refresh: bool = True,
+    market_data_provider: MarketDataProvider | None = None,
+    database_path: str | None = None,
 ) -> list[Recommendation]:
     """Compatibility name; v1.1 monitors both open and watch_only records."""
     settings = load_settings()
-    manager = PositionManager(settings.database_path)
-    name_resolver = SymbolNameResolver(settings.database_path, "data/ai_candidates.json")
+    selected_database = database_path or settings.database_path
+    manager = PositionManager(selected_database)
+    name_resolver = SymbolNameResolver(selected_database, "data/ai_candidates.json")
     positions = manager.list_positions("active")
     if not positions:
         return []
@@ -51,7 +55,7 @@ def build_open_position_sell_signals(
         positions = updated_positions
     # force_refresh wins over use_cache. Providers without a dedicated refresh API
     # are refreshed by constructing them with cache reads/writes disabled.
-    provider = create_market_data_provider(
+    provider = market_data_provider or create_market_data_provider(
         settings.market_provider,
         cache_dir=settings.cache_dir,
         use_cache=bool(use_cache and not force_refresh),

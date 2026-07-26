@@ -11,6 +11,59 @@ from src.feedback.feedback_schema import FutureLabel
 from src.models.schemas import FinalDecision
 
 
+SELL_SIGNAL_SNAPSHOT_COLUMNS = (
+    "signal_id",
+    "position_id",
+    "symbol",
+    "signal_date",
+    "signal_generated_at",
+    "sell_action",
+    "sell_reason",
+    "sell_reason_codes_json",
+    "rule_version",
+    "signal_source",
+    "signal_price",
+    "evaluation_anchor_price",
+    "evaluation_anchor_type",
+    "entry_date",
+    "entry_price",
+    "peak_price",
+    "holding_days",
+    "unrealized_return",
+    "drawdown_from_peak",
+    "risk_score",
+    "quant_score",
+    "risk_level",
+    "research_only",
+    "formal_trade_executed",
+)
+
+SELL_SIGNAL_OUTCOME_COLUMNS = tuple(
+    column
+    for horizon in (1, 3, 5, 10)
+    for column in (
+        f"maturity_date_{horizon}d",
+        f"future_close_{horizon}d",
+        f"future_return_{horizon}d",
+        f"status_{horizon}d",
+        f"pending_{horizon}d",
+        f"completed_{horizon}d",
+    )
+) + (
+    "resolved_evaluation_anchor_price",
+    "resolved_evaluation_anchor_date",
+    "anchor_resolution_source",
+    "anchor_resolution_status",
+    "max_favorable_excursion_5d",
+    "max_adverse_excursion_5d",
+    "max_favorable_excursion_10d",
+    "max_adverse_excursion_10d",
+    "outcome_5d",
+    "avoided_loss_5d",
+    "missed_upside_5d",
+)
+
+
 class SQLiteSignalStore:
     """
     SQLite 存储层。
@@ -54,6 +107,7 @@ class SQLiteSignalStore:
             self._init_feedback_table(conn)
             self._init_positions_table(conn)
             self._init_recommendation_tracking_table(conn)
+            self._init_sell_signal_outcomes_table(conn)
 
     @staticmethod
     def _init_positions_table(conn: sqlite3.Connection) -> None:
@@ -232,6 +286,86 @@ class SQLiteSignalStore:
             # upsert_feedback 仍会手动查重；旧库中即使已有重复数据也不会阻断启动。
             pass
 
+    @staticmethod
+    def _init_sell_signal_outcomes_table(conn: sqlite3.Connection) -> None:
+        column_definitions = {
+            "signal_id": "TEXT PRIMARY KEY",
+            "position_id": "TEXT",
+            "symbol": "TEXT",
+            "signal_date": "TEXT",
+            "signal_generated_at": "TEXT",
+            "sell_action": "TEXT",
+            "sell_reason": "TEXT",
+            "sell_reason_codes_json": "TEXT",
+            "rule_version": "TEXT",
+            "signal_source": "TEXT",
+            "signal_price": "REAL",
+            "evaluation_anchor_price": "REAL",
+            "evaluation_anchor_type": "TEXT",
+            "entry_date": "TEXT",
+            "entry_price": "REAL",
+            "peak_price": "REAL",
+            "holding_days": "INTEGER",
+            "unrealized_return": "REAL",
+            "drawdown_from_peak": "REAL",
+            "risk_score": "REAL",
+            "quant_score": "REAL",
+            "risk_level": "TEXT",
+            "research_only": "INTEGER",
+            "formal_trade_executed": "INTEGER",
+            "resolved_evaluation_anchor_price": "REAL",
+            "resolved_evaluation_anchor_date": "TEXT",
+            "anchor_resolution_source": "TEXT",
+            "anchor_resolution_status": "TEXT",
+            "max_favorable_excursion_5d": "REAL",
+            "max_adverse_excursion_5d": "REAL",
+            "max_favorable_excursion_10d": "REAL",
+            "max_adverse_excursion_10d": "REAL",
+            "outcome_5d": "TEXT",
+            "avoided_loss_5d": "REAL",
+            "missed_upside_5d": "REAL",
+            "created_at": "TEXT",
+            "last_updated_at": "TEXT",
+        }
+        for horizon in (1, 3, 5, 10):
+            column_definitions.update({
+                f"maturity_date_{horizon}d": "TEXT",
+                f"future_close_{horizon}d": "REAL",
+                f"future_return_{horizon}d": "REAL",
+                f"status_{horizon}d": "TEXT DEFAULT 'pending'",
+                f"pending_{horizon}d": "INTEGER DEFAULT 1",
+                f"completed_{horizon}d": "INTEGER DEFAULT 0",
+            })
+        definitions = ",\n                    ".join(
+            f"{column} {definition}"
+            for column, definition in column_definitions.items()
+        )
+        conn.execute(
+            f"""
+            CREATE TABLE IF NOT EXISTS sell_signal_outcomes (
+                {definitions}
+            )
+            """
+        )
+
+        existing = {
+            row[1] for row in conn.execute("PRAGMA table_info(sell_signal_outcomes)")
+        }
+        for column, definition in column_definitions.items():
+            if column in existing or column == "signal_id":
+                continue
+            conn.execute(
+                f"ALTER TABLE sell_signal_outcomes ADD COLUMN {column} {definition}"
+            )
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ux_sell_signal_outcomes_signal_id "
+            "ON sell_signal_outcomes(signal_id)"
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS ix_sell_signal_outcomes_symbol_date "
+            "ON sell_signal_outcomes(symbol, signal_date)"
+        )
+
     def save_decision(self, decision: FinalDecision) -> None:
         as_of_time = decision.as_of_time.isoformat()
         values = (
@@ -402,6 +536,108 @@ class SQLiteSignalStore:
                     f"INSERT INTO signal_feedback ({', '.join(fields)}) VALUES ({placeholders})",
                     values,
                 )
+
+    def insert_sell_signal_outcome(
+        self,
+        snapshot: dict[str, Any],
+        timestamp: str,
+    ) -> bool:
+        signal_id = str(snapshot.get("signal_id") or "").strip()
+        if not signal_id:
+            raise ValueError("sell signal snapshot requires signal_id")
+        incoming = {
+            column: snapshot.get(column)
+            for column in SELL_SIGNAL_SNAPSHOT_COLUMNS
+        }
+        with self._connection() as conn:
+            conn.row_factory = sqlite3.Row
+            existing = conn.execute(
+                "SELECT * FROM sell_signal_outcomes WHERE signal_id = ?",
+                (signal_id,),
+            ).fetchone()
+            if existing is not None:
+                conflicts = [
+                    column
+                    for column, value in incoming.items()
+                    if not self._stored_value_equal(existing[column], value)
+                ]
+                if conflicts:
+                    raise ValueError(
+                        "sell signal snapshot conflicts with existing immutable fields: "
+                        + ", ".join(conflicts)
+                    )
+                return False
+
+            fields = [*SELL_SIGNAL_SNAPSHOT_COLUMNS, "created_at", "last_updated_at"]
+            values = [incoming[column] for column in SELL_SIGNAL_SNAPSHOT_COLUMNS]
+            placeholders = ", ".join("?" for _ in fields)
+            conn.execute(
+                f"INSERT INTO sell_signal_outcomes ({', '.join(fields)}) "
+                f"VALUES ({placeholders})",
+                (*values, timestamp, timestamp),
+            )
+        return True
+
+    def get_sell_signal_outcome(self, signal_id: str) -> dict[str, Any] | None:
+        with self._connection() as conn:
+            conn.row_factory = sqlite3.Row
+            row = conn.execute(
+                "SELECT * FROM sell_signal_outcomes WHERE signal_id = ?",
+                (str(signal_id),),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def list_sell_signal_outcomes(self) -> list[dict[str, Any]]:
+        with self._connection() as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                "SELECT * FROM sell_signal_outcomes "
+                "ORDER BY signal_date, symbol, signal_id"
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def update_sell_signal_outcome(
+        self,
+        signal_id: str,
+        updates: dict[str, Any],
+        timestamp: str,
+    ) -> bool:
+        invalid = sorted(set(updates).difference(SELL_SIGNAL_OUTCOME_COLUMNS))
+        if invalid:
+            raise ValueError(f"invalid sell signal outcome columns: {invalid}")
+        if not updates:
+            return False
+        with self._connection() as conn:
+            conn.row_factory = sqlite3.Row
+            row = conn.execute(
+                "SELECT * FROM sell_signal_outcomes WHERE signal_id = ?",
+                (str(signal_id),),
+            ).fetchone()
+            if row is None:
+                raise ValueError(f"sell signal outcome not found: {signal_id}")
+            changed = {
+                column: value
+                for column, value in updates.items()
+                if not self._stored_value_equal(row[column], value)
+            }
+            if not changed:
+                return False
+            assignments = ", ".join(
+                [*(f"{column} = ?" for column in changed), "last_updated_at = ?"]
+            )
+            conn.execute(
+                f"UPDATE sell_signal_outcomes SET {assignments} WHERE signal_id = ?",
+                (*changed.values(), timestamp, str(signal_id)),
+            )
+        return True
+
+    @staticmethod
+    def _stored_value_equal(existing: Any, incoming: Any) -> bool:
+        if existing is None or incoming is None:
+            return existing is None and incoming is None
+        if isinstance(existing, (int, float)) and isinstance(incoming, (int, float)):
+            return float(existing) == float(incoming)
+        return str(existing) == str(incoming)
 
     def feedback_status_counts(self) -> dict[str, int]:
         with self._connection() as conn:

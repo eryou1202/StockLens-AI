@@ -4,13 +4,26 @@ import argparse
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
-import joblib
 import numpy as np
 import pandas as pd
 
 from src.ml.ml_preprocess import MLPreprocessor
+from src.ml.shadow_manifest import (
+    SHADOW_HISTORY_MANIFEST_COLUMNS,
+    append_manifest_history,
+    append_shadow_history,
+    atomic_write_csv,
+    atomic_write_json,
+    build_shadow_manifest,
+    manifest_history_values,
+    pipeline_model_parameters,
+    pipeline_model_type,
+    write_shadow_manifest,
+)
+from src.ml.unified_model_evaluation import PURGE_METHOD, PURGE_VERSION
+from src.ml.walk_forward import mature_training_mask
 
 
 OUTPUT_COLUMNS = [
@@ -20,6 +33,7 @@ OUTPUT_COLUMNS = [
     "volume_ratio_5d", "risk_score", "overheat_score", "breadth_up_ratio_5d",
     "breadth_above_ma20_ratio", "shadow_risk_level", "shadow_risk_tags",
     "shadow_interpretation", "shadow_action", "shadow_note",
+    *SHADOW_HISTORY_MANIFEST_COLUMNS,
 ]
 
 SHADOW_NOTE = "Research-only shadow signal; not a formal recommendation or investment advice."
@@ -147,9 +161,16 @@ def _train_shadow_model(
     dates: pd.Series,
     target: str,
     train_end: pd.Timestamp,
-) -> tuple[Any, list[str], int]:
+) -> tuple[Any, list[str], int, dict[str, Any]]:
     target_values = pd.to_numeric(frame[target], errors="coerce")
-    train = frame.loc[dates.le(train_end) & target_values.notna()].copy()
+    train = frame.loc[mature_training_mask(
+        dates,
+        target_values,
+        target,
+        train_end,
+        max_sample_date=train_end,
+        trading_dates=dates,
+    )].copy()
     if train.empty:
         raise ValueError("training split is empty")
     preprocessor = MLPreprocessor()
@@ -161,20 +182,47 @@ def _train_shadow_model(
         raise ValueError("training split contains only one target class")
     pipeline = preprocessor.build_pipeline("logistic")
     pipeline.fit(preprocessor.numeric_frame(train, features), y_train)
-    return pipeline, features, len(train)
+    train_dates = pd.to_datetime(train["as_of_date"], errors="coerce")
+    return pipeline, features, len(train), {
+        "training_start_date": train_dates.min().date().isoformat(),
+        "training_end_date": train_dates.max().date().isoformat(),
+        "label_maturity_cutoff": train_end.date().isoformat(),
+    }
 
 
 def _load_model_package(
     model_path: Path,
     target: str,
-) -> tuple[Any, list[str]]:
-    package = joblib.load(model_path)
+    cli_model_type: str,
+    package_loader: Callable[[Path], Any] | None = None,
+) -> tuple[Any, list[str], dict[str, Any]]:
+    if package_loader is None:
+        try:
+            import joblib
+        except ImportError as exc:
+            raise ImportError("joblib is required to load a Shadow model package") from exc
+        package_loader = joblib.load
+    package = package_loader(model_path)
     if not isinstance(package, dict) or "pipeline" not in package or "features" not in package:
         raise ValueError("model package must contain pipeline and features")
     package_target = package.get("target")
     if package_target and str(package_target) != target:
         raise ValueError(f"model target mismatch: {package_target} != {target}")
-    return package["pipeline"], list(package["features"])
+    package_model_type = package.get("model_type")
+    if not package_model_type:
+        raise ValueError("model package must declare model_type")
+    if str(package_model_type) != cli_model_type:
+        raise ValueError(
+            f"model type mismatch: package={package_model_type}, CLI={cli_model_type}"
+        )
+    actual_model_type = pipeline_model_type(package["pipeline"])
+    if actual_model_type != cli_model_type:
+        raise ValueError(
+            f"model type mismatch: estimator={actual_model_type}, CLI={cli_model_type}"
+        )
+    if cli_model_type == "logistic" and actual_model_type != "logistic":
+        raise ValueError("--model-path must contain sklearn LogisticRegression")
+    return package["pipeline"], list(package["features"]), package
 
 
 def _records(frame: pd.DataFrame) -> list[dict[str, Any]]:
@@ -194,7 +242,21 @@ def main() -> None:
     parser.add_argument("--top-k", nargs="+", type=int, default=[10, 20, 50])
     parser.add_argument("--model-path")
     parser.add_argument("--model-id")
+    parser.add_argument("--model-version")
     parser.add_argument("--output-dir", default="data/ml/shadow_mode")
+    parser.add_argument(
+        "--generation-mode",
+        choices=["live_shadow", "historical_replay"],
+        default="live_shadow",
+    )
+    parser.add_argument(
+        "--generated-at",
+        help=(
+            "Generation timestamp is part of batch identity; fixing it makes reruns "
+            "idempotent, while omitting it creates a new generation batch."
+        ),
+    )
+    parser.add_argument("--shadow-batch-id")
     args = parser.parse_args()
 
     thresholds = sorted(set(args.top_k))
@@ -234,13 +296,22 @@ def main() -> None:
         model_path = Path(args.model_path)
         if not model_path.exists():
             parser.error(f"model path not found: {model_path}")
-        pipeline, features = _load_model_package(model_path, args.target)
+        pipeline, features, model_package = _load_model_package(
+            model_path, args.target, args.model
+        )
         train_samples = 0
         model_id = args.model_id or model_path.stem
         model_name = f"shadow_{model_path.stem}"
+        training_info = {
+            "training_start_date": str(model_package.get("training_start_date") or "unknown"),
+            "training_end_date": str(model_package.get("training_end_date") or train_end.date().isoformat()),
+            "label_maturity_cutoff": str(
+                model_package.get("label_maturity_cutoff") or train_end.date().isoformat()
+            ),
+        }
     else:
         try:
-            pipeline, features, train_samples = _train_shadow_model(
+            pipeline, features, train_samples, training_info = _train_shadow_model(
                 frame, dates, args.target, train_end
             )
         except Exception as exc:
@@ -257,6 +328,38 @@ def main() -> None:
     predict = predict.sort_values(
         ["ml_score", "symbol"], ascending=[False, True], kind="stable"
     ).reset_index(drop=True)
+
+    output_dir = Path(args.output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    model_version = args.model_version or model_id
+    manifest = build_shadow_manifest(
+        model_name=model_name,
+        model_version=model_version,
+        target=args.target,
+        model_type=args.model,
+        model_parameters=pipeline_model_parameters(pipeline),
+        feature_columns=features,
+        dataset_path=dataset_path,
+        training_start_date=training_info["training_start_date"],
+        training_end_date=training_info["training_end_date"],
+        label_maturity_cutoff=training_info["label_maturity_cutoff"],
+        purge_method=PURGE_METHOD,
+        purge_version=PURGE_VERSION,
+        universe_mode="fixed_liquid500",
+        universe_size=len(predict),
+        prediction_timing="after_close",
+        top_k_definition=f"cumulative ml_rank <= {thresholds}",
+        random_seed=42,
+        prediction_date=as_of.date().isoformat(),
+        feature_cutoff_date=as_of.date().isoformat(),
+        generation_mode=args.generation_mode,
+        generated_at=args.generated_at,
+        batch_id=args.shadow_batch_id,
+        research_only=True,
+        formal_recommendation_enabled=False,
+    )
+    manifest_id, manifest_path = write_shadow_manifest(output_dir, manifest)
+    manifest_values = manifest_history_values(manifest_id, manifest)
 
     rows: list[dict[str, Any]] = []
     for index, item in predict.iterrows():
@@ -284,14 +387,12 @@ def main() -> None:
             "breadth_above_ma20_ratio": _number(item.get("breadth_above_ma20_ratio")),
             "shadow_action": action,
             "shadow_note": SHADOW_NOTE,
+            **manifest_values,
         })
     output = _annotate_frame(pd.DataFrame(rows))
-    output_dir = Path(args.output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
     latest_csv = output_dir / "ml_shadow_latest.csv"
     latest_json = output_dir / "ml_shadow_latest.json"
     history_csv = output_dir / "ml_shadow_history.csv"
-    output.to_csv(latest_csv, index=False, encoding="utf-8-sig")
     latest_payload = {
         "research_only": True,
         "as_of_date": as_of.date().isoformat(),
@@ -299,23 +400,20 @@ def main() -> None:
         "train_samples": train_samples,
         "predict_samples": len(output),
         "top_k_thresholds": thresholds,
+        "manifest_id": manifest_id,
+        "shadow_batch_id": manifest["shadow_batch_id"],
+        "manifest_path": str(manifest_path),
+        "manifest": manifest,
         "records": _records(output),
     }
-    latest_json.write_text(
-        json.dumps(latest_payload, ensure_ascii=False, indent=2, allow_nan=False),
-        encoding="utf-8",
+    append_manifest_history(
+        output_dir / "ml_shadow_manifest_history.csv",
+        manifest,
+        manifest_path,
     )
-    if history_csv.exists():
-        history = pd.read_csv(history_csv, encoding="utf-8-sig")
-        history = history.reindex(columns=OUTPUT_COLUMNS)
-        history = _annotate_frame(history)
-    else:
-        history = pd.DataFrame(columns=OUTPUT_COLUMNS)
-    combined = pd.concat([history, output], ignore_index=True)
-    combined = combined.drop_duplicates(
-        subset=["as_of_date", "symbol", "ml_model_name"], keep="last"
-    ).sort_values(["as_of_date", "ml_model_name", "ml_rank"], kind="stable")
-    combined.to_csv(history_csv, index=False, encoding="utf-8-sig")
+    append_shadow_history(history_csv, output)
+    atomic_write_csv(latest_csv, output)
+    atomic_write_json(latest_json, latest_payload)
 
     risk_level_counts = {
         level: int(output["shadow_risk_level"].eq(level).sum())
@@ -346,6 +444,11 @@ def main() -> None:
     print(f"output_csv: {latest_csv}")
     print(f"output_json: {latest_json}")
     print(f"history_csv: {history_csv}")
+    print(f"manifest_id: {manifest_id}")
+    print(f"shadow_batch_id: {manifest['shadow_batch_id']}")
+    print(f"generation_mode: {manifest['generation_mode']}")
+    print("batch_identity_semantics: generated_at_is_part_of_identity")
+    print(f"manifest_json: {manifest_path}")
 
 
 if __name__ == "__main__":

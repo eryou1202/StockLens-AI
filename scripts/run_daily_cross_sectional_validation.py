@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from src.ml.ml_preprocess import MLPreprocessor
+from src.ml.walk_forward import mature_training_mask
 
 
 DAILY_COLUMNS = [
@@ -220,7 +221,14 @@ def _evaluate_window(
     min_daily_samples: int,
     window_id: str,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    train = frame.loc[dates.le(train_end) & target_values.notna()].copy()
+    train = frame.loc[mature_training_mask(
+        dates,
+        target_values,
+        target,
+        train_end,
+        max_sample_date=train_end,
+        trading_dates=dates,
+    )].copy()
     valid = frame.loc[
         dates.ge(valid_start) & dates.le(valid_end) & target_values.notna()
     ].copy()

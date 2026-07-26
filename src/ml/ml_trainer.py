@@ -12,6 +12,7 @@ from src.ml.ml_evaluator import MLEvaluator
 from src.ml.ml_model_registry import ResearchModelRegistry
 from src.ml.ml_preprocess import MLPreprocessor
 from src.ml.ml_schema import MLTrainRequest
+from src.ml.walk_forward import mature_training_mask
 
 
 class MLTrainer:
@@ -47,7 +48,14 @@ class MLTrainer:
             }
         dates = pd.to_datetime(frame["as_of_date"], errors="coerce")
         target = pd.to_numeric(frame[request.target], errors="coerce")
-        train_mask = (dates <= pd.Timestamp(request.train_end)) & target.notna()
+        train_mask = mature_training_mask(
+            dates,
+            target,
+            request.target,
+            pd.Timestamp(request.train_end),
+            max_sample_date=pd.Timestamp(request.train_end),
+            trading_dates=dates,
+        )
         valid_mask = (
             (dates >= pd.Timestamp(request.valid_start))
             & (dates <= pd.Timestamp(request.valid_end))

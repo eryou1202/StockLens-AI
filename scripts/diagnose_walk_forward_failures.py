@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from src.ml.ml_preprocess import MLPreprocessor
+from src.ml.walk_forward import mature_training_mask
 
 
 FOCUS_FEATURES = [
@@ -233,7 +234,14 @@ def _diagnose_window(
     valid_start = pd.Timestamp(window["valid_start"])
     valid_end = pd.Timestamp(window["valid_end"])
     target_values = pd.to_numeric(dataset[target], errors="coerce")
-    train = dataset.loc[dates.le(train_end) & target_values.notna()].copy()
+    train = dataset.loc[mature_training_mask(
+        dates,
+        target_values,
+        target,
+        train_end,
+        max_sample_date=train_end,
+        trading_dates=dates,
+    )].copy()
     valid = dataset.loc[
         dates.ge(valid_start) & dates.le(valid_end) & target_values.notna()
     ].copy()
