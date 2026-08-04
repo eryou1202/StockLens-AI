@@ -16,6 +16,7 @@ from src.ml.opportunity_gate_counterfactual import (
     OpportunityGateCounterfactual,
 )
 from src.ml.portfolio_cost import PortfolioCostConfig
+from src.research.july_research_archive import verify_july_2026_research_archive
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -28,8 +29,6 @@ PROTECTED_HASHES = {
         "c22ac862003741e00007a24e8dc1c68b56ef4c8fff9e3f566db93630b01ae99f",
     "data/ml/executable_evaluation_runs/month_end_20260731_contract_a/executable_contract_manifest.json":
         "9c9e18a1092b27daf6d61577af1032c1ecaa19ac63fa852259cf8893c28f0c06",
-    "data/research_state/july_2026_research_archive_manifest.json":
-        "81d94d18c9a3b99a826e732a4739f28842ef98b40f41012f8b7a03b8eb03d724",
 }
 
 
@@ -387,6 +386,7 @@ class OpportunityGateCounterfactualTests(unittest.TestCase):
     def test_19_protected_inputs_are_unchanged(self) -> None:
         for relative, expected in PROTECTED_HASHES.items():
             self.assertEqual(file_hash(PROJECT_ROOT / relative), expected)
+        self.assertTrue(verify_july_2026_research_archive()["archive_ready"])
 
     def test_20_config_hash_is_stable(self) -> None:
         payload = {

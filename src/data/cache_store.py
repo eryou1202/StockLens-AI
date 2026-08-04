@@ -8,7 +8,7 @@ from typing import Any, Iterable
 
 import pandas as pd
 
-from src.ml.shadow_manifest import atomic_write_csv, atomic_write_json
+from src.ml.shadow_manifest import atomic_write_csv, atomic_write_json, file_sha256
 from src.models.schemas import MarketBar, MarketDataBundle
 
 
@@ -138,8 +138,41 @@ class MarketDataCache:
             "requested_fields": sorted(str(value) for value in combined.columns),
             "schema_version": CACHE_SCHEMA_VERSION,
             "row_count": int(len(combined)),
+            "file_sha256": file_sha256(path),
         }
         atomic_write_json(self._manifest_path(path), manifest)
+
+    def repair_missing_manifest_hashes(self) -> dict[str, int]:
+        """Add integrity hashes to existing v2 sidecars without rewriting cache CSVs."""
+        repaired = 0
+        already_hashed = 0
+        skipped = 0
+        for manifest_path in sorted(self.cache_dir.rglob("*.csv.manifest.json")):
+            cache_path = Path(str(manifest_path)[:-len(".manifest.json")])
+            if not cache_path.is_file():
+                skipped += 1
+                continue
+            try:
+                import json
+
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                skipped += 1
+                continue
+            if manifest.get("schema_version") != CACHE_SCHEMA_VERSION:
+                skipped += 1
+                continue
+            if manifest.get("file_sha256"):
+                already_hashed += 1
+                continue
+            manifest["file_sha256"] = file_sha256(cache_path)
+            atomic_write_json(manifest_path, manifest)
+            repaired += 1
+        return {
+            "repaired_manifest_count": repaired,
+            "already_hashed_manifest_count": already_hashed,
+            "skipped_manifest_count": skipped,
+        }
 
     def inspect_bundle(
         self,

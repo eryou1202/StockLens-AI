@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import unittest
 from pathlib import Path
 
@@ -11,20 +12,20 @@ from src.ml.executable_label_diagnostics import (
     OutcomeContractParityError,
 )
 from src.ml.shadow_manifest import file_sha256
+from src.research.july_research_archive import ARCHIVE_MANIFEST
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-BASELINE_HASHES = {
-    "data/ml/evaluation/unified_oof_predictions.csv": (
-        "bb1689896bc7a04333a1aae2d5476729e0c96018f454bf7f4a091bb2a766bd42"
-    ),
-    "data/ml/evaluation/unified_model_evaluation_summary.json": (
-        "0e57df6e18cf91d3ffa97af67764e79e18b41f7f1d65e92b8c770b5e40a11af7"
-    ),
-    "data/ml/evaluation/unified_model_evaluation_metadata.json": (
-        "895dc698e948c5ca5c23c3697daa1c19e9d18ec965c27656065768d4b4261ed7"
-    ),
-}
+
+def archived_baseline_hashes() -> dict[str, str]:
+    manifest = json.loads(
+        (PROJECT_ROOT / ARCHIVE_MANIFEST).read_text(encoding="utf-8")
+    )
+    return {
+        "data/ml/evaluation/unified_oof_predictions.csv": manifest["baseline"]["oof"]["sha256"],
+        "data/ml/evaluation/unified_model_evaluation_summary.json": manifest["baseline"]["summary"]["sha256"],
+        "data/ml/evaluation/unified_model_evaluation_metadata.json": manifest["baseline"]["metadata"]["sha256"],
+    }
 EXECUTABLE_HASHES = {
     "data/ml/executable_evaluation/executable_symbol_outcomes.csv": (
         "52cd7500e0e3ba2ae3e79694cd12e2805941a2f0c89ba08cc46113c25799dd35"
@@ -351,11 +352,12 @@ class ExecutableLabelDiagnosticsTests(unittest.TestCase):
         )
 
     def test_14_baseline_files_are_unchanged(self) -> None:
+        expected = archived_baseline_hashes()
         actual = {
             relative: file_sha256(PROJECT_ROOT / relative)
-            for relative in BASELINE_HASHES
+            for relative in expected
         }
-        self.assertEqual(actual, BASELINE_HASHES)
+        self.assertEqual(actual, expected)
 
     def test_15_executable_source_files_are_unchanged(self) -> None:
         actual = {

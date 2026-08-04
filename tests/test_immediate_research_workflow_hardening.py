@@ -606,6 +606,7 @@ class UnifiedWorkflowTests(unittest.TestCase):
             workflow = self._workflow(root, first_runner)
             workflow.run(
                 profile="offline-research",
+                as_of="2026-07-27",
                 stages=("preflight", "tracking_data_quality"),
                 dry_run=False,
                 output_dir="workflow",

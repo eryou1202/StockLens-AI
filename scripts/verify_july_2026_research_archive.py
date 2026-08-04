@@ -36,6 +36,8 @@ def main() -> None:
     print("Immutable checked files: " + str(report["immutable_checked_file_count"]))
     print("Immutable hash matches: " + str(report["immutable_hash_match_count"]))
     print("Immutable hash mismatches: " + str(report["immutable_hash_mismatch_count"]))
+    print("Mutable references checked: " + str(report["mutable_reference_checked_count"]))
+    print("Mutable reference hash matches: " + str(report["mutable_reference_hash_match_count"]))
     print("Mutable reference drift: " + str(report["mutable_reference_drift_count"]))
     print("Next trigger: " + report["next_operational_trigger"])
     if report["blocking_reasons"]:

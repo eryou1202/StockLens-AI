@@ -85,7 +85,7 @@ scikit-learn, and joblib. Baostock, AKShare, and Streamlit are optional and are
 currently commented in that file:
 
 ```powershell
-\.venv\Scripts\python.exe -m pip install baostock akshare streamlit
+.\.venv\Scripts\python.exe -m pip install baostock akshare streamlit
 ```
 
 There is no `requirements-dev.txt` in this repository. `pyproject.toml` contains
@@ -93,7 +93,7 @@ pytest configuration, but pytest is not declared in `requirements.txt`; install
 it separately in a development environment when running pytest:
 
 ```powershell
-\.venv\Scripts\python.exe -m pip install pytest
+.\.venv\Scripts\python.exe -m pip install pytest
 ```
 
 Do not use `pip freeze` to generate or rewrite the project dependency file.
@@ -106,13 +106,13 @@ interpreter and reflect the current argparse interfaces.
 Start the Dashboard:
 
 ```powershell
-\.venv\Scripts\python.exe -m streamlit run src/app/streamlit_app.py
+.\.venv\Scripts\python.exe -m streamlit run src/app/streamlit_app.py
 ```
 
 Run an A-share rule-based coarse scan:
 
 ```powershell
-\.venv\Scripts\python.exe scripts/run_a_share_coarse_scan.py `
+.\.venv\Scripts\python.exe scripts/run_a_share_coarse_scan.py `
   --symbols-file data/universe/liquid500.txt `
   --limit 50 `
   --output-dir data/scans
@@ -122,7 +122,7 @@ Plan a local market-cache refresh. The default is `dry-run`; `execute` is the
 only mode that may fetch data and must be explicitly selected:
 
 ```powershell
-\.venv\Scripts\python.exe -m scripts.refresh_local_market_cache `
+.\.venv\Scripts\python.exe -m scripts.refresh_local_market_cache `
   --plan data/data_quality/local_market_update_plan.json `
   --oof data/ml/evaluation/unified_oof_predictions.csv `
   --cache-dir data/ml/cache `
@@ -135,14 +135,14 @@ only mode that may fetch data and must be explicitly selected:
 Build the legacy ML Dataset in its safe raw-row mode:
 
 ```powershell
-\.venv\Scripts\python.exe scripts/build_ml_dataset.py --source-row-mode raw
+.\.venv\Scripts\python.exe scripts/build_ml_dataset.py --source-row-mode raw
 ```
 
 Build the context-rich research Dataset. This command requires a symbol source
 and an explicit end date:
 
 ```powershell
-\.venv\Scripts\python.exe scripts/build_ml_research_dataset.py `
+.\.venv\Scripts\python.exe scripts/build_ml_research_dataset.py `
   --symbols-file data/universe/liquid500.txt `
   --end YYYY-MM-DD `
   --include-context-features `
@@ -152,7 +152,7 @@ and an explicit end date:
 Generate research-only Shadow signals:
 
 ```powershell
-\.venv\Scripts\python.exe scripts/generate_ml_shadow_signals.py `
+.\.venv\Scripts\python.exe scripts/generate_ml_shadow_signals.py `
   --dataset data/ml/ml_research_dataset_liquid500_context_relative_daily_latest.csv `
   --target future_top30_5d `
   --model logistic `
@@ -163,7 +163,7 @@ Generate research-only Shadow signals:
 Update research-only Shadow outcomes:
 
 ```powershell
-\.venv\Scripts\python.exe scripts/update_ml_shadow_outcomes.py `
+.\.venv\Scripts\python.exe scripts/update_ml_shadow_outcomes.py `
   --history-file data/ml/shadow_mode/ml_shadow_history.csv `
   --dataset data/ml/ml_research_dataset_liquid500_context_relative_daily_latest.csv `
   --output-dir data/ml/shadow_mode
@@ -172,17 +172,17 @@ Update research-only Shadow outcomes:
 Verify the July Research Archive and the Opportunity Gate v1 Closeout:
 
 ```powershell
-\.venv\Scripts\python.exe -m scripts.verify_july_2026_research_archive `
+.\.venv\Scripts\python.exe -m scripts.verify_july_2026_research_archive `
   --manifest data/research_state/july_2026_research_archive_manifest.json
 
-\.venv\Scripts\python.exe -m scripts.verify_opportunity_gate_v1_closeout
+.\.venv\Scripts\python.exe -m scripts.verify_opportunity_gate_v1_closeout
 ```
 
 For any other CLI, inspect its supported options before running it:
 
 ```powershell
-\.venv\Scripts\python.exe -m scripts.run_unified_daily_research --help
-\.venv\Scripts\python.exe scripts.build_ml_research_dataset.py --help
+.\.venv\Scripts\python.exe -m scripts.run_unified_daily_research --help
+.\.venv\Scripts\python.exe -m scripts.build_ml_research_dataset --help
 ```
 
 ## Daily Workflow
@@ -206,7 +206,7 @@ For a full workflow dry run, the unified orchestrator supports `--profile`,
 `--output-dir`:
 
 ```powershell
-\.venv\Scripts\python.exe -m scripts.run_unified_daily_research `
+.\.venv\Scripts\python.exe -m scripts.run_unified_daily_research `
   --profile offline-research `
   --as-of YYYY-MM-DD `
   --dry-run `

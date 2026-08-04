@@ -4,7 +4,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import date, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -468,7 +468,7 @@ class SellSignalOutcomeTrackerTests(unittest.TestCase):
 
     def test_23_sqlite_migration_preserves_old_rows(self) -> None:
         legacy_db = self.root / "legacy.sqlite"
-        with sqlite3.connect(legacy_db) as connection:
+        with closing(sqlite3.connect(legacy_db)) as connection, connection:
             connection.execute(
                 "CREATE TABLE sell_signal_outcomes "
                 "(signal_id TEXT PRIMARY KEY, symbol TEXT, legacy_note TEXT)"
@@ -480,7 +480,7 @@ class SellSignalOutcomeTrackerTests(unittest.TestCase):
         SellSignalOutcomeTracker(
             legacy_db, self.provider, clock=lambda: FIXED_NOW
         )
-        with sqlite3.connect(legacy_db) as connection:
+        with closing(sqlite3.connect(legacy_db)) as connection, connection:
             row = connection.execute(
                 "SELECT signal_id, symbol, legacy_note FROM sell_signal_outcomes"
             ).fetchone()
@@ -503,7 +503,7 @@ class SellSignalOutcomeTrackerTests(unittest.TestCase):
         self.assertEqual(list(output_dir.glob("*.tmp")), [])
 
     def test_25_positions_shadow_feedback_and_rules_are_not_modified(self) -> None:
-        with sqlite3.connect(self.database) as connection:
+        with closing(sqlite3.connect(self.database)) as connection, connection:
             connection.execute(
                 """
                 INSERT INTO positions (
@@ -525,7 +525,7 @@ class SellSignalOutcomeTrackerTests(unittest.TestCase):
         rules = self.root / "sell_rules.py"
         shadow.write_bytes(b"shadow-sentinel")
         rules.write_bytes(b"rules-sentinel")
-        with sqlite3.connect(self.database) as connection:
+        with closing(sqlite3.connect(self.database)) as connection, connection:
             positions_before = connection.execute(
                 "SELECT * FROM positions"
             ).fetchall()
@@ -534,7 +534,7 @@ class SellSignalOutcomeTrackerTests(unittest.TestCase):
             ).fetchall()
         self._collect()
         self.tracker.update_outcomes(as_of_date=date(2026, 7, 17))
-        with sqlite3.connect(self.database) as connection:
+        with closing(sqlite3.connect(self.database)) as connection, connection:
             self.assertEqual(
                 connection.execute("SELECT * FROM positions").fetchall(),
                 positions_before,
@@ -736,7 +736,7 @@ class SellSignalOutcomeTrackerTests(unittest.TestCase):
 
     def test_39_anchor_migration_preserves_legacy_outcome_row(self) -> None:
         legacy_db = self.root / "legacy-anchor.sqlite"
-        with sqlite3.connect(legacy_db) as connection:
+        with closing(sqlite3.connect(legacy_db)) as connection, connection:
             connection.execute(
                 "CREATE TABLE sell_signal_outcomes "
                 "(signal_id TEXT PRIMARY KEY, symbol TEXT, legacy_note TEXT)"

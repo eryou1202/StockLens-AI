@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,6 +12,7 @@ from src.ml.executable_evaluation import (
     LocalMarketDataRepository,
 )
 from src.ml.shadow_manifest import file_sha256
+from src.research.july_research_archive import ARCHIVE_MANIFEST
 from src.tracking.research_data_quality import deterministic_dedup
 from src.workflows.unified_daily_research import UnifiedDailyResearchWorkflow
 
@@ -383,13 +385,14 @@ class LocalMarketAuditV12Tests(unittest.TestCase):
         self.assertEqual(summary["removed_duplicate_count"], 4)
 
     def test_18_frozen_baseline_hashes_are_unchanged(self) -> None:
+        manifest = json.loads(ARCHIVE_MANIFEST.read_text(encoding="utf-8"))
         expected = {
             Path("data/ml/evaluation/unified_oof_predictions.csv"):
-                "bb1689896bc7a04333a1aae2d5476729e0c96018f454bf7f4a091bb2a766bd42",
+                manifest["baseline"]["oof"]["sha256"],
             Path("data/ml/evaluation/unified_model_evaluation_summary.json"):
-                "0e57df6e18cf91d3ffa97af67764e79e18b41f7f1d65e92b8c770b5e40a11af7",
+                manifest["baseline"]["summary"]["sha256"],
             Path("data/ml/evaluation/unified_model_evaluation_metadata.json"):
-                "895dc698e948c5ca5c23c3697daa1c19e9d18ec965c27656065768d4b4261ed7",
+                manifest["baseline"]["metadata"]["sha256"],
         }
         self.assertEqual(
             {path: file_sha256(path) for path in expected},

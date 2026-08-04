@@ -520,6 +520,11 @@ def verify_july_2026_research_archive(
             checked_file_count=0,
             hash_match_count=0,
             hash_mismatch_count=0,
+            immutable_checked_file_count=0,
+            immutable_hash_match_count=0,
+            immutable_hash_mismatch_count=0,
+            mutable_reference_checked_count=0,
+            mutable_reference_hash_match_count=0,
             research_phase_status=None,
         )
     try:
@@ -532,6 +537,11 @@ def verify_july_2026_research_archive(
             checked_file_count=0,
             hash_match_count=0,
             hash_mismatch_count=0,
+            immutable_checked_file_count=0,
+            immutable_hash_match_count=0,
+            immutable_hash_mismatch_count=0,
+            mutable_reference_checked_count=0,
+            mutable_reference_hash_match_count=0,
             research_phase_status=None,
         )
 
@@ -541,6 +551,11 @@ def verify_july_2026_research_archive(
     unique_records = {record["path"]: record for record in file_records if record.get("path")}
     hash_match_count = 0
     hash_mismatch_count = 0
+    immutable_checked_file_count = 0
+    immutable_hash_match_count = 0
+    immutable_hash_mismatch_count = 0
+    mutable_reference_checked_count = 0
+    mutable_reference_hash_match_count = 0
     mutable_reference_drift: list[str] = []
     for relative_path, record in sorted(unique_records.items()):
         expected_hash = record.get("sha256")
@@ -558,6 +573,10 @@ def verify_july_2026_research_archive(
             and record.get("mutable_reference") is True
             and isinstance(record.get("original_expected_sha256"), str)
         )
+        if is_mutable_reference:
+            mutable_reference_checked_count += 1
+        else:
+            immutable_checked_file_count += 1
         if relative_path in MUTABLE_REFERENCE_PATHS and not is_mutable_reference:
             blocking_reasons.append(
                 "current_research_state.md is not explicitly marked as mutable_reference"
@@ -567,9 +586,14 @@ def verify_july_2026_research_archive(
             mutable_reference_drift.append(relative_path)
         elif actual_hash != comparison_hash:
             hash_mismatch_count += 1
+            immutable_hash_mismatch_count += 1
             blocking_reasons.append(f"SHA256 mismatch: {relative_path}")
         else:
             hash_match_count += 1
+            if is_mutable_reference:
+                mutable_reference_hash_match_count += 1
+            else:
+                immutable_hash_match_count += 1
 
     _check_required_values(manifest, blocking_reasons)
     _check_date_contract(manifest, blocking_reasons)
@@ -590,6 +614,11 @@ def verify_july_2026_research_archive(
         checked_file_count=len(unique_records),
         hash_match_count=hash_match_count,
         hash_mismatch_count=hash_mismatch_count,
+        immutable_checked_file_count=immutable_checked_file_count,
+        immutable_hash_match_count=immutable_hash_match_count,
+        immutable_hash_mismatch_count=immutable_hash_mismatch_count,
+        mutable_reference_checked_count=mutable_reference_checked_count,
+        mutable_reference_hash_match_count=mutable_reference_hash_match_count,
         research_phase_status=_nested_get(manifest, "archive_identity", "research_phase_status"),
         mutable_reference_drift=mutable_reference_drift,
     )
@@ -948,11 +977,15 @@ def _verification_report(
     checked_file_count: int,
     hash_match_count: int,
     hash_mismatch_count: int,
+    immutable_checked_file_count: int,
+    immutable_hash_match_count: int,
+    immutable_hash_mismatch_count: int,
+    mutable_reference_checked_count: int,
+    mutable_reference_hash_match_count: int,
     research_phase_status: str | None,
     mutable_reference_drift: list[str] | None = None,
 ) -> dict[str, Any]:
     drift = sorted(set(mutable_reference_drift or []))
-    immutable_checked = max(checked_file_count - len(drift), 0)
     return {
         "archive_ready": archive_ready,
         "blocking_reasons": blocking_reasons,
@@ -960,9 +993,11 @@ def _verification_report(
         "checked_file_count": checked_file_count,
         "hash_match_count": hash_match_count,
         "hash_mismatch_count": hash_mismatch_count,
-        "immutable_checked_file_count": immutable_checked,
-        "immutable_hash_match_count": hash_match_count,
-        "immutable_hash_mismatch_count": hash_mismatch_count,
+        "immutable_checked_file_count": immutable_checked_file_count,
+        "immutable_hash_match_count": immutable_hash_match_count,
+        "immutable_hash_mismatch_count": immutable_hash_mismatch_count,
+        "mutable_reference_checked_count": mutable_reference_checked_count,
+        "mutable_reference_hash_match_count": mutable_reference_hash_match_count,
         "mutable_reference_drift_count": len(drift),
         "mutable_reference_drift": drift,
         "research_phase_status": research_phase_status,

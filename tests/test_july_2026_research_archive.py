@@ -214,6 +214,10 @@ class JulyResearchArchiveTests(unittest.TestCase):
         report = self.report()
         self.assertTrue(report["archive_ready"])
         self.assertEqual(report["hash_mismatch_count"], 0)
+        self.assertEqual(report["immutable_checked_file_count"], 23)
+        self.assertEqual(report["immutable_hash_match_count"], 23)
+        self.assertEqual(report["mutable_reference_checked_count"], 1)
+        self.assertEqual(report["mutable_reference_hash_match_count"], 1)
         self.assertEqual(report["next_operational_trigger"], NEXT_OPERATIONAL_TRIGGER)
 
     def test_02_missing_referenced_file_blocks_archive(self) -> None:
@@ -229,16 +233,27 @@ class JulyResearchArchiveTests(unittest.TestCase):
         self.assertFalse(report["archive_ready"])
         self.assertEqual(report["hash_mismatch_count"], 1)
         self.assertEqual(report["immutable_hash_mismatch_count"], 1)
+        self.assertEqual(report["mutable_reference_checked_count"], 1)
 
     def test_04_current_state_is_mutable_reference_drift_only(self) -> None:
         path = self.root / "docs/current_research_state.md"
+        original_expected = self.manifest["current_state_document"][
+            "original_expected_sha256"
+        ]
         path.write_text(path.read_text(encoding="utf-8") + "\nUpdated closeout note\n", encoding="utf-8")
         report = self.report()
         self.assertTrue(report["archive_ready"])
         self.assertEqual(report["hash_mismatch_count"], 0)
         self.assertEqual(report["immutable_hash_mismatch_count"], 0)
+        self.assertEqual(report["immutable_checked_file_count"], 23)
+        self.assertEqual(report["mutable_reference_checked_count"], 1)
+        self.assertEqual(report["mutable_reference_hash_match_count"], 0)
         self.assertEqual(report["mutable_reference_drift_count"], 1)
         self.assertEqual(report["mutable_reference_drift"], ["docs/current_research_state.md"])
+        self.assertEqual(
+            self.manifest["current_state_document"]["original_expected_sha256"],
+            original_expected,
+        )
         self.assertTrue(any("mutable reference drift" in item for item in report["warnings"]))
 
     def test_05_original_mutable_reference_hash_is_retained(self) -> None:
