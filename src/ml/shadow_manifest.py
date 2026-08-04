@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import subprocess
 import tempfile
@@ -110,6 +111,8 @@ def _json_safe(value: Any) -> Any:
         return int(value)
     if isinstance(value, np.floating):
         return None if np.isnan(value) else float(value)
+    if isinstance(value, float):
+        return None if not math.isfinite(value) else value
     if isinstance(value, Path):
         return str(value)
     if isinstance(value, pd.Timestamp):

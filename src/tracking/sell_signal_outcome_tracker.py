@@ -153,8 +153,11 @@ class SellSignalOutcomeTracker:
             snapshots.append(self._snapshot(recommendation, position))
 
         summary = self.empty_update_summary()
+        existing_before = self.store.list_sell_signal_outcomes()
+        summary["signals_existing_before_collection_count"] = len(existing_before)
         summary["signals_found"] = len(snapshots)
         summary["processed_count"] = len(snapshots)
+        summary["signals_scanned_count"] = len(snapshots)
         for snapshot in snapshots:
             existing = self.store.get_sell_signal_outcome(snapshot["signal_id"])
             if existing is not None:
@@ -163,19 +166,39 @@ class SellSignalOutcomeTracker:
                         f"sell signal snapshot conflict: {snapshot['signal_id']}"
                     )
                 summary["unchanged_count"] += 1
+                summary["signals_existing_count"] += 1
+                summary["outcome_rows_unchanged_count"] += 1
                 continue
             summary["new_signals_inserted"] += 1
+            summary["signals_new_count"] += 1
             if dry_run:
                 summary["unchanged_count"] += 1
+                summary["outcome_rows_unchanged_count"] += 1
+                summary["would_change_database_rows_count"] += 1
+                summary["_would_change_signal_ids"].append(snapshot["signal_id"])
                 continue
             inserted = self.store.insert_sell_signal_outcome(
                 snapshot, self._now_text()
             )
             if inserted:
                 summary["rows_changed"] += 1
+                summary["signal_snapshots_inserted_count"] += 1
+                summary["outcome_rows_inserted_count"] += 1
+                summary["database_rows_changed_count"] += 1
+                summary["_changed_signal_ids"].append(snapshot["signal_id"])
             else:
                 summary["unchanged_count"] += 1
-        self._add_pending_counts(summary, self.store.list_sell_signal_outcomes())
+                summary["outcome_rows_unchanged_count"] += 1
+        summary["logical_signals_changed_count"] = len(
+            set(summary["_changed_signal_ids"])
+        )
+        current = self.store.list_sell_signal_outcomes()
+        summary["signals_present_after_collection_count"] = len(current)
+        summary["would_change_logical_signals_count"] = len(
+            set(summary["_would_change_signal_ids"])
+        )
+        self._add_pending_counts(summary, current)
+        self._add_outcome_row_counts(summary, current)
         return summary
 
     def update_outcomes(
@@ -205,8 +228,14 @@ class SellSignalOutcomeTracker:
         summary = self.empty_update_summary()
         summary["signals_found"] = len(all_records)
         summary["processed_count"] = len(eligible)
+        summary["signals_scanned_count"] = len(all_records)
+        summary["signals_existing_count"] = len(all_records)
+        summary["signals_existing_before_collection_count"] = len(all_records)
+        summary["signals_present_after_collection_count"] = len(all_records)
+        summary["eligible_outcome_rows_evaluated_count"] = len(eligible)
         if not eligible:
             self._add_pending_counts(summary, all_records)
+            self._add_outcome_row_counts(summary, all_records)
             return summary
 
         grouped: dict[str, list[dict[str, Any]]] = {}
@@ -227,9 +256,21 @@ class SellSignalOutcomeTracker:
                     "anchor_resolution_source": None,
                     "anchor_resolution_status": "unsupported_intraday_anchor",
                 }
+                would_change = self._updates_would_change(record, updates)
                 changed = self._apply_updates(record, updates, dry_run)
                 summary["unsupported_intraday_anchor_count"] += 1
                 summary["rows_changed"] += int(changed)
+                if changed:
+                    summary["outcome_rows_updated_count"] += 1
+                    summary["database_rows_changed_count"] += 1
+                    summary["_changed_signal_ids"].append(record["signal_id"])
+                else:
+                    summary["outcome_rows_unchanged_count"] += 1
+                if dry_run and would_change:
+                    summary["would_change_database_rows_count"] += 1
+                    summary["_would_change_signal_ids"].append(
+                        record["signal_id"]
+                    )
                 continue
             grouped.setdefault(str(record["symbol"]), []).append(record)
 
@@ -290,8 +331,22 @@ class SellSignalOutcomeTracker:
                             requested,
                             refresh,
                         )
+                        would_change = self._updates_would_change(record, updates)
                         changed = self._apply_updates(record, updates, dry_run)
                         summary["rows_changed"] += int(changed)
+                        if changed:
+                            summary["outcome_rows_updated_count"] += 1
+                            summary["database_rows_changed_count"] += 1
+                            summary["_changed_signal_ids"].append(
+                                record["signal_id"]
+                            )
+                        else:
+                            summary["outcome_rows_unchanged_count"] += 1
+                        if dry_run and would_change:
+                            summary["would_change_database_rows_count"] += 1
+                            summary["_would_change_signal_ids"].append(
+                                record["signal_id"]
+                            )
                         for horizon in filled:
                             summary[f"filled_{horizon}d_count"] += 1
                         if "anchor_resolved" in states:
@@ -306,10 +361,17 @@ class SellSignalOutcomeTracker:
         summary["unchanged_count"] = (
             summary["processed_count"] - summary["rows_changed"]
         )
+        summary["logical_signals_changed_count"] = len(
+            set(summary["_changed_signal_ids"])
+        )
+        summary["would_change_logical_signals_count"] = len(
+            set(summary["_would_change_signal_ids"])
+        )
         current = (
             all_records if dry_run else self.store.list_sell_signal_outcomes()
         )
         self._add_pending_counts(summary, current)
+        self._add_outcome_row_counts(summary, current)
         return summary
 
     def export_reports(self, output_dir: str | Path) -> dict[str, Any]:
@@ -367,6 +429,17 @@ class SellSignalOutcomeTracker:
                 "intraday signals are not evaluated using future-known "
                 "closing prices"
             ),
+            "count_semantic_version": "sell_outcome_counts_v2",
+            "count_semantics": {
+                "raw_signal_count": "stored sell_signal_outcomes rows",
+                "unique_signal_count": "distinct stored signal_id values",
+                "database_rows_changed_count": (
+                    "actual inserted or updated database rows in one run"
+                ),
+                "logical_signals_changed_count": (
+                    "distinct signal_id values changed in one run"
+                ),
+            },
             "research_counterfactual": True,
             "formal_trade_executed_default": False,
             "threshold_metadata": {
@@ -679,9 +752,19 @@ class SellSignalOutcomeTracker:
             updates = self._status_updates(
                 record, horizons, "provider_error", refresh
             )
+            would_change = self._updates_would_change(record, updates)
             changed = self._apply_updates(record, updates, dry_run)
             summary["provider_error_count"] += 1
             summary["rows_changed"] += int(changed)
+            if changed:
+                summary["outcome_rows_updated_count"] += 1
+                summary["database_rows_changed_count"] += 1
+                summary["_changed_signal_ids"].append(record["signal_id"])
+            else:
+                summary["outcome_rows_unchanged_count"] += 1
+            if dry_run and would_change:
+                summary["would_change_database_rows_count"] += 1
+                summary["_would_change_signal_ids"].append(record["signal_id"])
 
     def _status_updates(
         self,
@@ -777,6 +860,18 @@ class SellSignalOutcomeTracker:
                 str(record["signal_id"]), updates, self._now_text()
             )
         return changed and not dry_run
+
+    @staticmethod
+    def _updates_would_change(
+        record: dict[str, Any],
+        updates: dict[str, Any],
+    ) -> bool:
+        return any(
+            not SQLiteSignalStore._stored_value_equal(
+                record.get(column), value
+            )
+            for column, value in updates.items()
+        )
 
     @staticmethod
     def _snapshot_matches(
@@ -917,7 +1012,7 @@ class SellSignalOutcomeTracker:
         return f"sell_{digest[:24]}"
 
     @staticmethod
-    def empty_update_summary() -> dict[str, int]:
+    def empty_update_summary() -> dict[str, Any]:
         summary = {
             "signals_found": 0,
             "new_signals_inserted": 0,
@@ -929,6 +1024,24 @@ class SellSignalOutcomeTracker:
             "unsupported_intraday_anchor_count": 0,
             "insufficient_future_bars_count": 0,
             "provider_error_count": 0,
+            "signals_scanned_count": 0,
+            "signals_new_count": 0,
+            "signals_existing_count": 0,
+            "signal_snapshots_inserted_count": 0,
+            "outcome_rows_inserted_count": 0,
+            "outcome_rows_updated_count": 0,
+            "outcome_rows_unchanged_count": 0,
+            "completed_outcomes_count": 0,
+            "pending_outcomes_count": 0,
+            "database_rows_changed_count": 0,
+            "logical_signals_changed_count": 0,
+            "signals_existing_before_collection_count": 0,
+            "signals_present_after_collection_count": 0,
+            "eligible_outcome_rows_evaluated_count": 0,
+            "would_change_database_rows_count": 0,
+            "would_change_logical_signals_count": 0,
+            "_changed_signal_ids": [],
+            "_would_change_signal_ids": [],
         }
         for horizon in HORIZONS:
             summary[f"filled_{horizon}d_count"] = 0
@@ -937,7 +1050,7 @@ class SellSignalOutcomeTracker:
 
     @staticmethod
     def _add_pending_counts(
-        summary: dict[str, int],
+        summary: dict[str, Any],
         records: list[dict[str, Any]],
     ) -> None:
         for horizon in HORIZONS:
@@ -945,6 +1058,18 @@ class SellSignalOutcomeTracker:
                 not bool(record.get(f"completed_{horizon}d"))
                 for record in records
             )
+
+    @staticmethod
+    def _add_outcome_row_counts(
+        summary: dict[str, Any],
+        records: list[dict[str, Any]],
+    ) -> None:
+        completed = sum(
+            all(bool(record.get(f"completed_{horizon}d")) for horizon in HORIZONS)
+            for record in records
+        )
+        summary["completed_outcomes_count"] = int(completed)
+        summary["pending_outcomes_count"] = int(len(records) - completed)
 
     def _now_text(self) -> str:
         return self.clock().isoformat()

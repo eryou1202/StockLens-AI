@@ -41,10 +41,19 @@ def main() -> None:
         default="data/tracking",
         help="Output directory for tracking analytics report files.",
     )
+    parser.add_argument(
+        "--source-row-mode",
+        choices=("dedup", "raw"),
+        default="dedup",
+        help="Use deterministic deduplicated cohorts by default; raw preserves legacy metrics.",
+    )
     args = parser.parse_args()
 
     analytics = RecommendationTrackingAnalytics(database_path=args.database_path)
-    summary = analytics.build_report(output_dir=args.output_dir)
+    summary = analytics.build_report(
+        output_dir=args.output_dir,
+        source_row_mode=args.source_row_mode,
+    )
     outputs = summary.get("outputs", {})
     progress = summary.get("completion_progress", {})
 

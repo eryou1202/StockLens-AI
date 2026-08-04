@@ -143,14 +143,21 @@ def _execute_with_database(
                 current_positions = PositionManager(
                     str(database_path)
                 ).list_positions("active")
-            collection = tracker.collect_signals(collected, current_positions)
+            collection = tracker.collect_signals(
+                collected,
+                current_positions,
+                dry_run=bool(args.dry_run),
+            )
         if args.mode in {"update", "all"}:
             update = tracker.update_outcomes(
                 as_of_date=as_of,
                 horizons=args.horizons,
                 refresh=bool(args.refresh),
+                dry_run=bool(args.dry_run),
             )
 
+    changed_signal_ids = set(collection.get("_changed_signal_ids") or [])
+    changed_signal_ids.update(update.get("_changed_signal_ids") or [])
     combined = {
         "signals_found": (
             collection["signals_found"]
@@ -174,7 +181,64 @@ def _execute_with_database(
             "insufficient_future_bars_count"
         ],
         "provider_error_count": update["provider_error_count"],
+        "signals_scanned_count": (
+            collection["signals_scanned_count"]
+            if args.mode in {"collect", "all"}
+            else update["signals_scanned_count"]
+        ),
+        "signals_new_count": collection["signals_new_count"],
+        "signals_existing_count": (
+            collection["signals_existing_count"]
+            if args.mode == "collect"
+            else update["signals_existing_count"]
+        ),
+        "signal_snapshots_inserted_count": collection[
+            "signal_snapshots_inserted_count"
+        ],
+        "outcome_rows_inserted_count": collection[
+            "outcome_rows_inserted_count"
+        ],
+        "outcome_rows_updated_count": update["outcome_rows_updated_count"],
+        "outcome_rows_unchanged_count": (
+            collection["outcome_rows_unchanged_count"]
+            + update["outcome_rows_unchanged_count"]
+        ),
+        "completed_outcomes_count": (
+            collection["completed_outcomes_count"]
+            if args.mode == "collect"
+            else update["completed_outcomes_count"]
+        ),
+        "pending_outcomes_count": (
+            collection["pending_outcomes_count"]
+            if args.mode == "collect"
+            else update["pending_outcomes_count"]
+        ),
+        "database_rows_changed_count": (
+            collection["database_rows_changed_count"]
+            + update["database_rows_changed_count"]
+        ),
+        "logical_signals_changed_count": len(changed_signal_ids),
+        "signals_existing_before_collection_count": collection[
+            "signals_existing_before_collection_count"
+        ],
+        "signals_present_after_collection_count": (
+            collection["signals_present_after_collection_count"]
+            if args.mode in {"collect", "all"}
+            else update["signals_present_after_collection_count"]
+        ),
+        "eligible_outcome_rows_evaluated_count": update[
+            "eligible_outcome_rows_evaluated_count"
+        ],
+        "would_change_database_rows_count": (
+            collection["would_change_database_rows_count"]
+            + update["would_change_database_rows_count"]
+        ),
+        "would_change_logical_signals_count": len(set(
+            (collection.get("_would_change_signal_ids") or [])
+            + (update.get("_would_change_signal_ids") or [])
+        )),
     }
+    combined["rows_changed"] = combined["database_rows_changed_count"]
     for horizon in HORIZONS:
         combined[f"filled_{horizon}d_count"] = update[
             f"filled_{horizon}d_count"
@@ -188,6 +252,35 @@ def _execute_with_database(
         "update": update,
         "dry_run": bool(args.dry_run),
         "research_counterfactual": True,
+        "count_semantic_version": "sell_outcome_counts_v2",
+        "count_semantics": {
+            "processed_count": (
+                "eligible outcome rows evaluated in update/all mode; "
+                "signals scanned in collect-only mode"
+            ),
+            "rows_changed": (
+                "compatibility alias for database_rows_changed_count"
+            ),
+            "database_rows_changed_count": (
+                "actual sell_signal_outcomes inserts plus update statements "
+                "that changed a stored row"
+            ),
+            "logical_signals_changed_count": (
+                "unique signal_id values inserted or updated"
+            ),
+            "signals_existing_before_collection_count": (
+                "stored logical signal rows before collection"
+            ),
+            "signals_present_after_collection_count": (
+                "stored logical signal rows after collection"
+            ),
+            "eligible_outcome_rows_evaluated_count": (
+                "logical signals evaluated for requested horizons"
+            ),
+            "would_change_database_rows_count": (
+                "counterfactual changed rows in dry-run; actual writes remain zero"
+            ),
+        },
     }
     if write_outputs:
         result["reports"] = tracker.export_reports(args.output_dir)

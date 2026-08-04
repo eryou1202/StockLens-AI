@@ -9,6 +9,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from src.ml.shadow_manifest import atomic_write_csv, atomic_write_json
+from src.tracking.research_data_quality import (
+    DEDUP_VERSION,
+    deterministic_dedup,
+)
 
 HORIZONS = (1, 3, 5, 10)
 GROUP_DIMENSIONS = (
@@ -94,29 +99,57 @@ class RecommendationTrackingAnalytics:
         self.database_path = Path(database_path)
         self.missing_columns: list[str] = []
 
-    def build_report(self, output_dir: str = "data/tracking") -> dict[str, Any]:
+    def build_report(
+        self,
+        output_dir: str = "data/tracking",
+        *,
+        source_row_mode: str = "dedup",
+    ) -> dict[str, Any]:
+        if source_row_mode not in {"dedup", "raw"}:
+            raise ValueError("source_row_mode must be 'dedup' or 'raw'")
         before = self._db_state()
         frame, actual_columns = self.load_tracking_frame()
         self.missing_columns = sorted(EXPECTED_COLUMNS.difference(actual_columns))
         frame = self._prepare_frame(frame)
+        raw_record_count = int(len(frame))
+        dedup_frame, _, dedup_summary = deterministic_dedup(frame)
+        if source_row_mode == "dedup":
+            frame = dedup_frame
 
         metrics_rows: list[dict[str, Any]] = []
         summary = self._build_summary(frame, metrics_rows)
+        summary.update({
+            "source_row_mode": source_row_mode,
+            "dedup_version": DEDUP_VERSION,
+            "dedup_key": dedup_summary["dedup_key"],
+            "dedup_policy": dedup_summary["dedup_policy"],
+            "raw_record_count": raw_record_count,
+            "dedup_record_count": int(len(dedup_frame)),
+            "legacy_raw_record_count": raw_record_count,
+            "legacy_raw_mode_available": True,
+        })
         cases = self._build_cases(frame)
         summary["case_counts"] = cases["case_type"].value_counts().to_dict() if not cases.empty else {}
         summary["database_state_before"] = before
 
         output_path = Path(output_dir)
         output_path.mkdir(parents=True, exist_ok=True)
-        summary_path = output_path / "recommendation_tracking_summary.json"
-        metrics_path = output_path / "recommendation_tracking_metrics.csv"
-        cases_path = output_path / "recommendation_tracking_cases.csv"
+        suffix = "_dedup" if source_row_mode == "dedup" else ""
+        summary_path = output_path / (
+            f"recommendation_tracking{suffix}_summary.json"
+        )
+        metrics_path = output_path / (
+            f"recommendation_tracking{suffix}_metrics.csv"
+        )
+        cases_path = output_path / (
+            f"recommendation_tracking{suffix}_cases.csv"
+        )
 
-        pd.DataFrame(metrics_rows, columns=[
+        atomic_write_csv(metrics_path, pd.DataFrame(metrics_rows, columns=[
             "analysis_type", "group_dimension", "group_value", "horizon",
             "metric", "value", "sample_count", "completed_count", "note",
-        ]).to_csv(metrics_path, index=False, encoding="utf-8-sig")
-        cases.to_csv(cases_path, index=False, encoding="utf-8-sig")
+        ]))
+        atomic_write_csv(cases_path, cases)
 
         after = self._db_state()
         summary["database_state_after"] = after
@@ -130,17 +163,15 @@ class RecommendationTrackingAnalytics:
             "metrics": str(metrics_path),
             "cases": str(cases_path),
         }
-        summary_path.write_text(
-            json.dumps(_clean_json(summary), ensure_ascii=False, indent=2, allow_nan=False),
-            encoding="utf-8",
-        )
+        atomic_write_json(summary_path, _clean_json(summary))
         return summary
 
     def load_tracking_frame(self) -> tuple[pd.DataFrame, set[str]]:
         if not self.database_path.exists():
             return pd.DataFrame(), set()
         uri = f"file:{self.database_path.resolve().as_posix()}?mode=ro"
-        with sqlite3.connect(uri, uri=True) as connection:
+        connection = sqlite3.connect(uri, uri=True)
+        try:
             rows = connection.execute(
                 "SELECT name FROM sqlite_master WHERE type='table' AND name='recommendation_tracking'"
             ).fetchall()
@@ -152,6 +183,8 @@ class RecommendationTrackingAnalytics:
                 "SELECT * FROM recommendation_tracking",
                 connection,
             )
+        finally:
+            connection.close()
         return frame, set(columns)
 
     def _db_state(self) -> dict[str, Any]:
@@ -166,7 +199,8 @@ class RecommendationTrackingAnalytics:
         state["mtime"] = float(stat.st_mtime)
         try:
             uri = f"file:{self.database_path.resolve().as_posix()}?mode=ro"
-            with sqlite3.connect(uri, uri=True) as connection:
+            connection = sqlite3.connect(uri, uri=True)
+            try:
                 exists = connection.execute(
                     "SELECT 1 FROM sqlite_master WHERE type='table' AND name='recommendation_tracking'"
                 ).fetchone()
@@ -174,6 +208,8 @@ class RecommendationTrackingAnalytics:
                     int(connection.execute("SELECT COUNT(*) FROM recommendation_tracking").fetchone()[0])
                     if exists else 0
                 )
+            finally:
+                connection.close()
         except sqlite3.Error as exc:
             state["error"] = f"{type(exc).__name__}: {exc}"
         return state

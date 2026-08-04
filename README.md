@@ -1,148 +1,251 @@
-# AI Candidate Pool + Quant Filter
+# StockLens AI
 
-这是一个“AI 候选股 + 量化曲线分析 + 复盘反馈”的初版项目框架。
+StockLens AI is an A-share information, quantitative research, candidate-pool,
+position-management, and review toolkit. It is designed for research and human
+observation. It does not place orders or trade automatically.
 
-这版重点补上了你刚刚强调的内容：
+The repository keeps Research, Shadow, and Production workflows separate. A
+research result is not a recommendation, a live Shadow approval, a Model Registry
+entry, or a production change.
 
-> 量化模型获得股市信息的统一接口。
+## Current Capabilities
 
-也就是说，AI 只负责生成候选池；量化模型不直接接触 baostock / akshare，而是统一通过 `MarketDataProvider` 读取行情曲线。
+- A-share coarse scanning and rule-based quant baseline.
+- AI candidate pool and recommendation analysis.
+- Position Manager and Sell Signal Engine.
+- Feedback, recommendation tracking, and outcome review.
+- Legacy ML Dataset and context-rich ML research Dataset builders.
+- Daily cross-sectional ranking and monthly walk-forward evaluation.
+- Research-only ML Shadow signals, Shadow outcomes, and historical replay.
+- Streamlit Dashboard for local observation and operations.
+- Canonical local market cache and cache coverage/refresh tools.
+- Research contracts, manifests, archive verification, and closeout verification.
 
-## 核心数据流
+The ML and exposure experiments currently remain research artifacts. The frozen
+Baseline is unchanged; current Challengers and Opportunity Gate v1 are rejected.
+
+## Frozen Research State
+
+The current research state is recorded in
+`docs/current_research_state.md` and the July archive manifest. The important
+boundaries are:
+
+- Baseline: fixed liquid500, 72 features, `future_top30_5d`, Logistic Regression,
+  monthly expanding walk-forward, maturity purge, `after_close`.
+- Current Challengers are rejected, including Regime Interaction, Training Memory,
+  and Nonlinear Same-Target experiments.
+- Opportunity Gate v1 is rejected; its Closeout is complete.
+- ML has not entered Production. No Shadow, Registry, recommendation, position,
+  exposure, or cash-allocation change has been approved.
+- Future work must wait for independent mature data after 2026-07-31.
+
+Do not modify frozen Baseline, OOF, Dataset, Executable Contract, Gate outputs, or
+archived results to improve a new result. July is a design/diagnostic period, not
+independent validation.
+
+## Repository Layout
 
 ```text
-AI 信息引擎
-    ↓
-AI 推荐池 AICandidate[]
-    ↓
-股票代码 stock_code
-    ↓
-MarketDataProvider
-    ↓
-MarketDataBundle
-    ↓
-QuantEngine
-    ↓
-趋势 / 曲线 / 风险分析
-    ↓
-DecisionEngine
-    ↓
-观察池 / 复盘 / 反馈
+config/                 Runtime settings and market-rule configuration
+data/                   Local datasets, caches, research outputs, and manifests
+docs/                   Research contracts, state, reviews, and runbooks
+scripts/                CLI entry points for scans, data, research, and reports
+src/app/                Streamlit application
+src/data/               Providers, cache stores, readers, and data contracts
+src/scan/               A-share coarse scanner
+src/quant/               Quantitative feature and decision logic
+src/recommendation/     Candidate and recommendation domain code
+src/portfolio/          Position management
+src/tracking/           Recommendation and sell-signal tracking
+src/ml/                 Dataset, evaluation, Shadow, and research modules
+src/research/           Preflight, archive, and closeout contracts
+tests/                  Unit and contract tests
 ```
 
-## 当前包含
+## Installation
 
-```text
-src/data/market_data_provider.py       # 行情数据抽象接口
-src/data/providers/baostock_provider.py # Baostock 实现骨架
-src/data/providers/akshare_provider.py  # AKShare 实现骨架
-src/data/symbol_mapper.py              # 股票代码格式转换
-src/data/cache_store.py                # 本地缓存接口
-src/models/schemas.py                  # 统一数据结构
-src/quant/quant_engine.py              # 量化曲线分析接口
-src/ai/ai_info_engine.py               # AI 候选池接口
-src/decision/decision_engine.py        # AI + 量化融合判断层
-src/feedback/feedback_engine.py        # 反馈层接口
+The project requires Python 3.11 or newer. Use an explicit project virtual
+environment on Windows:
+
+```powershell
+cd "D:\StockLens AI\StockLens AI"
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-## 安装
-
-建议 Python 3.11+。
+On macOS/Linux:
 
 ```bash
-cd ai_quant_stock_assistant_data_scaffold
-python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
 ```
 
-macOS / Linux:
+`requirements.txt` contains pandas, numpy, pydantic, PyYAML, rich, python-dotenv,
+scikit-learn, and joblib. Baostock, AKShare, and Streamlit are optional and are
+currently commented in that file:
 
-```bash
-source .venv/bin/activate
-pip install -r requirements.txt
+```powershell
+\.venv\Scripts\python.exe -m pip install baostock akshare streamlit
 ```
 
-如果要使用真实 Baostock：
+There is no `requirements-dev.txt` in this repository. `pyproject.toml` contains
+pytest configuration, but pytest is not declared in `requirements.txt`; install
+it separately in a development environment when running pytest:
 
-```bash
-pip install baostock
+```powershell
+\.venv\Scripts\python.exe -m pip install pytest
 ```
 
-如果要使用真实 AKShare：
+Do not use `pip freeze` to generate or rewrite the project dependency file.
 
-```bash
-pip install akshare
+## Common Commands
+
+Run commands from the repository root. The examples use the explicit project
+interpreter and reflect the current argparse interfaces.
+
+Start the Dashboard:
+
+```powershell
+\.venv\Scripts\python.exe -m streamlit run src/app/streamlit_app.py
 ```
 
-## 先跑 Mock Demo
+Run an A-share rule-based coarse scan:
 
-```bash
-python scripts/run_demo.py
+```powershell
+\.venv\Scripts\python.exe scripts/run_a_share_coarse_scan.py `
+  --symbols-file data/universe/liquid500.txt `
+  --limit 50 `
+  --output-dir data/scans
 ```
 
-这个 demo 不依赖真实数据源，会使用随机行情，主要用于验证系统流程。
+Plan a local market-cache refresh. The default is `dry-run`; `execute` is the
+only mode that may fetch data and must be explicitly selected:
 
-## 测试 Baostock Provider
-
-安装 baostock 后：
-
-```bash
-python scripts/test_baostock_provider.py
+```powershell
+\.venv\Scripts\python.exe -m scripts.refresh_local_market_cache `
+  --plan data/data_quality/local_market_update_plan.json `
+  --oof data/ml/evaluation/unified_oof_predictions.csv `
+  --cache-dir data/ml/cache `
+  --provider baostock `
+  --frequency 1d `
+  --adjustment qfq `
+  --mode dry-run
 ```
 
-## 测试 AKShare Provider
+Build the legacy ML Dataset in its safe raw-row mode:
 
-安装 akshare 后：
-
-```bash
-python scripts/test_akshare_provider.py
+```powershell
+\.venv\Scripts\python.exe scripts/build_ml_dataset.py --source-row-mode raw
 ```
 
-## 第一版开发顺序
+Build the context-rich research Dataset. This command requires a symbol source
+and an explicit end date:
 
-### V0：跑通项目
+```powershell
+\.venv\Scripts\python.exe scripts/build_ml_research_dataset.py `
+  --symbols-file data/universe/liquid500.txt `
+  --end YYYY-MM-DD `
+  --include-context-features `
+  --output data/ml/ml_research_dataset.csv
+```
 
-- [ ] `python scripts/run_demo.py`
-- [ ] 看懂 `src/models/schemas.py`
-- [ ] 看懂 `src/data/market_data_provider.py`
+Generate research-only Shadow signals:
 
-### V1：接入真实行情
+```powershell
+\.venv\Scripts\python.exe scripts/generate_ml_shadow_signals.py `
+  --dataset data/ml/ml_research_dataset_liquid500_context_relative_daily_latest.csv `
+  --target future_top30_5d `
+  --model logistic `
+  --output-dir data/ml/shadow_mode `
+  --generation-mode live_shadow
+```
 
-- [ ] 测试 `BaostockProvider.get_bars()`
-- [ ] 测试 `AKShareProvider.get_bars()`
-- [ ] 比较两个数据源字段差异
-- [ ] 确认复权类型：none / qfq / hfq
-- [ ] 加入缓存，避免每次重复请求
+Update research-only Shadow outcomes:
 
-### V2：接入量化分析
+```powershell
+\.venv\Scripts\python.exe scripts/update_ml_shadow_outcomes.py `
+  --history-file data/ml/shadow_mode/ml_shadow_history.csv `
+  --dataset data/ml/ml_research_dataset_liquid500_context_relative_daily_latest.csv `
+  --output-dir data/ml/shadow_mode
+```
 
-- [ ] 使用 `MarketDataBundle` 计算 MA5 / MA20 / MA60
-- [ ] 计算成交量放大倍数
-- [ ] 计算波动率
-- [ ] 计算最大回撤
-- [ ] 计算过热风险
+Verify the July Research Archive and the Opportunity Gate v1 Closeout:
 
-### V3：接入 AI 候选池
+```powershell
+\.venv\Scripts\python.exe -m scripts.verify_july_2026_research_archive `
+  --manifest data/research_state/july_2026_research_archive_manifest.json
 
-- [ ] AI 输出 `AICandidate`
-- [ ] 量化只分析候选池里的股票
-- [ ] 判断层融合 AI 信息和曲线分析
+\.venv\Scripts\python.exe -m scripts.verify_opportunity_gate_v1_closeout
+```
 
-### V4：复盘反馈
+For any other CLI, inspect its supported options before running it:
 
-- [ ] 保存每次判断快照
-- [ ] 回填未来 1 / 3 / 5 / 10 日涨跌
-- [ ] 统计 AI-only 和 AI+Quant 的差异
+```powershell
+\.venv\Scripts\python.exe -m scripts.run_unified_daily_research --help
+\.venv\Scripts\python.exe scripts.build_ml_research_dataset.py --help
+```
 
-## 重要原则
+## Daily Workflow
 
-1. 量化模型只读统一后的 `MarketDataBundle`。
-2. 不要让 `QuantEngine` 直接 import baostock / akshare。
-3. 所有数据都必须带 `as_of_time`，避免未来函数。
-4. 第一版先做日线，分钟级后面再加。
-5. 先做观察池和复盘，不做自动下单。
+The ordinary after-close workflow is operational and research data work is
+separate from a complete model-evaluation refresh.
 
-## 免责声明
+1. Inspect or plan the local market cache update. Keep the canonical cache and
+   its manifest contract intact.
+2. Build or incrementally advance the Dataset only after the local data checks
+   pass.
+3. Generate research-only Shadow signals with stable batch identity when a
+   Shadow run is explicitly intended.
+4. Update Shadow outcomes after their horizons mature. Pending outcomes are not
+   failures.
+5. Review recommendation tracking, feedback, and Sell Signal outcomes separately.
+6. Run the relevant read-only reports and contracts before interpreting results.
 
-这是学习和研究项目，不构成投资建议，不应用于自动交易或实盘下单。
+For a full workflow dry run, the unified orchestrator supports `--profile`,
+`--as-of`, `--stages`, `--skip-stages`, `--dry-run`, `--resume`, and
+`--output-dir`:
+
+```powershell
+\.venv\Scripts\python.exe -m scripts.run_unified_daily_research `
+  --profile offline-research `
+  --as-of YYYY-MM-DD `
+  --dry-run `
+  --output-dir data/workflows/unified_daily_research
+```
+
+An ordinary daily update must not be presented as a complete OOF or research
+archive refresh. Full OOF, Challenger, archive, and closeout operations have
+their own runbooks and frozen-output boundaries.
+
+## Data And Git Rules
+
+The repository `.gitignore` excludes `/data/`, local caches, SQLite databases,
+model binaries, virtual environments, logs, and generated build/test folders.
+Do not commit market-cache files, large CSVs, databases, credentials, or model
+artifacts by accident.
+
+Small contracts and human-maintained documents may be committed deliberately,
+including `config/` rules, `docs/`, `AGENTS.md`, `pyproject.toml`, and selected
+research manifests or summaries. Because `/data/` is ignored, a data manifest
+must be explicitly reviewed before being added; never bulk-add the data tree.
+
+Preserve frozen formal outputs and their hashes. Do not reorder, overwrite, or
+edit Baseline, OOF, Dataset, Executable Contract, Shadow history, Gate, or archive
+artifacts to fit a later hypothesis. `docs/current_research_state.md` is a live
+reference document, not immutable historical evidence; the July Archive verifier
+records its original hash and reports later changes as mutable-reference drift.
+
+## Current TODO
+
+- Daily Operations Pipeline.
+- News, announcements, and policy information engine.
+- Formal buy-ranked list.
+- Closed position and sell-outcome loop.
+- Automatic outcome attribution.
+- Future independent-data stability validation.
+
+## Safety Boundary
+
+This project is for research and human review. It does not constitute investment
+advice, does not place orders, and must not be used as an automatic trading
+system.
