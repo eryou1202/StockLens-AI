@@ -19,7 +19,8 @@ EXPECTED_FAILED_RULES = {
     "q2_net_return_safety": {"threshold": -0.005, "value": -0.010375682982281892},
 }
 EXPECTED_PRIMARY_CONCLUSION = "july_specific_protection_not_generalizable"
-SCHEMA_REFERENCE_DRIFT_PATHS = {
+MUTABLE_REFERENCE_PATHS = {
+    CURRENT_STATE.as_posix(),
     "data/research_state/july_2026_research_archive_manifest.json",
 }
 NEXT_OPERATIONAL_TRIGGER = (
@@ -63,16 +64,60 @@ DIAGNOSTIC_OUTPUT_FILES = {
     "summary": "opportunity_gate_v1_failure_summary.json",
 }
 
-STATE_FACTS = (
-    "Opportunity Gate v1 remains rejected",
-    "13/15 Acceptance passed",
-    "pre-July and Q2 safety",
-    "`completed_read_only`",
-    "`july_specific_protection_not_generalizable`",
-    "No Shadow, Production, recommendation, position, acceptance, threshold, exposure-state, or Gate v2 change is approved",
-    "Gate v1 research line is closed",
-    "future independent data",
-)
+STATE_FACTS = {
+    "gate_v1_rejected": (
+        "Opportunity Gate v1 remains rejected",
+        "Opportunity Gate v1 is rejected",
+    ),
+    "gate_v1_research_line_closed": ("Gate v1 research line is closed",),
+    "acceptance_13_of_15_passed": (
+        "13/15 Acceptance passed",
+        "13 / 15 Acceptance passed",
+    ),
+    "pre_july_safety_failed": (
+        "pre-July and Q2 safety",
+        "pre-July safety failed",
+        "pre_july_net_return_safety",
+    ),
+    "q2_safety_failed": (
+        "pre-July and Q2 safety",
+        "Q2 safety failed",
+        "q2_net_return_safety",
+    ),
+    "july_protection_not_generalizable": (
+        "july_specific_protection_not_generalizable",
+        "July protection strong but not generalizable",
+    ),
+    "no_gate_v2_threshold_or_exposure_retuning": (
+        "No Shadow, Production, recommendation, position, acceptance, threshold, exposure-state, or Gate v2 change is approved",
+        "No Gate v2 threshold or exposure retuning is approved",
+    ),
+    "no_gate_shadow_approval": (
+        "No Shadow, Production, recommendation, position, acceptance, threshold, exposure-state, or Gate v2 change is approved",
+        "No Gate Shadow approval",
+    ),
+    "no_production_approval": (
+        "No Shadow, Production, recommendation, position, acceptance, threshold, exposure-state, or Gate v2 change is approved",
+        "No Production approval",
+    ),
+    "future_independent_post_july_evidence_required": (
+        "future independent data",
+        "future independent post-July evidence",
+    ),
+    "gate_v1_cannot_regain_candidate_eligibility": (
+        "does not restore Gate candidate eligibility",
+        "must not automatically regain candidate eligibility",
+    ),
+}
+
+STATE_REVERSAL_MARKERS = {
+    "gate_v1_approved": (
+        "Opportunity Gate v1 is approved",
+        "Opportunity Gate v1 approved",
+        "Opportunity Gate v1 has been approved",
+        "Gate v1 is approved",
+    ),
+}
 
 
 def build_opportunity_gate_v1_closeout_manifest(
@@ -203,27 +248,55 @@ def verify_opportunity_gate_v1_closeout(
     except (OSError, json.JSONDecodeError) as exc:
         return _report(False, [f"closeout manifest cannot be read: {exc}"], warnings, 0, 0, 0, None, None, None)
 
-    checked, matched, mismatched = _verify_file_records(root, manifest, reasons)
+    file_counts, file_warnings = _verify_file_records(root, manifest, reasons)
+    warnings.extend(file_warnings)
     _check_directory_membership(root, manifest, reasons)
     _check_output_hashes(manifest, "gate_v1", GATE_OUTPUT_FILES, root, reasons)
     _check_output_hashes(manifest, "failure_diagnostics", DIAGNOSTIC_OUTPUT_FILES, root, reasons)
     _check_gate_contract(manifest, reasons)
     _check_diagnostic_contract(manifest, reasons)
-    protected_warnings = _check_protected_hashes(manifest, root, reasons)
+    protected_warnings, protected_counts = _check_protected_hashes(
+        manifest,
+        root,
+        reasons,
+    )
     warnings.extend(protected_warnings)
     _check_boundaries(manifest, reasons)
-    _check_current_state(manifest, reasons)
+    current_state_checks = _check_current_state(root, manifest, reasons)
     warnings.extend(str(item) for item in manifest.get("warnings", []) if isinstance(item, str))
+    immutable_checked = (
+        file_counts["immutable_checked_files"]
+        + protected_counts["immutable_checked_files"]
+    )
+    immutable_matches = (
+        file_counts["immutable_hash_matches"]
+        + protected_counts["immutable_hash_matches"]
+    )
+    immutable_mismatches = (
+        file_counts["immutable_hash_mismatches"]
+        + protected_counts["immutable_hash_mismatches"]
+    )
+    mutable_checked = (
+        file_counts["mutable_references_checked"]
+        + protected_counts["mutable_references_checked"]
+    )
+    mutable_drifts = (
+        file_counts["mutable_reference_drifts"]
+        + protected_counts["mutable_reference_drifts"]
+    )
     return _report(
         not reasons,
         reasons,
         sorted(set(warnings)),
-        checked,
-        matched,
-        mismatched,
+        immutable_checked,
+        immutable_matches,
+        immutable_mismatches,
         _nested_get(manifest, "gate_v1", "candidate_status"),
         _nested_get(manifest, "failure_diagnostics", "diagnostic_status"),
         _nested_get(manifest, "failure_diagnostics", "primary_conclusion"),
+        mutable_references_checked=mutable_checked,
+        mutable_reference_drifts=mutable_drifts,
+        current_state_gate_closure_checks=current_state_checks,
     )
 
 
@@ -290,9 +363,22 @@ def _hash_records(root: Path, hashes: Mapping[str, Any], warnings: list[str]) ->
 
 def _state_checks(path: Path) -> dict[str, bool]:
     if not path.is_file():
-        return {fact: False for fact in STATE_FACTS}
-    text = " ".join(path.read_text(encoding="utf-8").split())
-    return {fact: fact in text for fact in STATE_FACTS}
+        return {name: False for name in STATE_FACTS}
+    text = " ".join(path.read_text(encoding="utf-8").split()).casefold()
+    return {
+        name: any(phrase.casefold() in text for phrase in alternatives)
+        for name, alternatives in STATE_FACTS.items()
+    }
+
+
+def _state_reversal_checks(path: Path) -> dict[str, bool]:
+    if not path.is_file():
+        return {name: False for name in STATE_REVERSAL_MARKERS}
+    text = " ".join(path.read_text(encoding="utf-8").split()).casefold()
+    return {
+        name: any(phrase.casefold() in text for phrase in alternatives)
+        for name, alternatives in STATE_REVERSAL_MARKERS.items()
+    }
 
 
 def _equals(payload: Any, key: str, value: Any) -> bool | None:
@@ -320,7 +406,11 @@ def _iter_file_records(value: Any) -> Iterator[dict[str, Any]]:
             yield from _iter_file_records(child)
 
 
-def _verify_file_records(root: Path, manifest: Mapping[str, Any], reasons: list[str]) -> tuple[int, int, int]:
+def _verify_file_records(
+    root: Path,
+    manifest: Mapping[str, Any],
+    reasons: list[str],
+) -> tuple[dict[str, int], list[str]]:
     records = {}
     for record in _iter_file_records({
         "gate": manifest.get("gate_v1", {}),
@@ -330,23 +420,41 @@ def _verify_file_records(root: Path, manifest: Mapping[str, Any], reasons: list[
         path = record.get("path")
         if isinstance(path, str):
             records[path] = record
-    checked = matched = mismatched = 0
+    counts = {
+        "immutable_checked_files": 0,
+        "immutable_hash_matches": 0,
+        "immutable_hash_mismatches": 0,
+        "mutable_references_checked": 0,
+        "mutable_reference_drifts": 0,
+    }
+    warnings: list[str] = []
     for relative, record in sorted(records.items()):
-        checked += 1
         expected = record.get("sha256")
         path = root / relative
+        mutable = relative in MUTABLE_REFERENCE_PATHS
+        if mutable:
+            counts["mutable_references_checked"] += 1
+            if (
+                expected is None
+                or not path.is_file()
+                or file_sha256(path) != expected
+            ):
+                counts["mutable_reference_drifts"] += 1
+                warnings.append(_mutable_reference_warning(relative))
+            continue
+        counts["immutable_checked_files"] += 1
         if expected is None:
-            mismatched += 1
+            counts["immutable_hash_mismatches"] += 1
             reasons.append(f"referenced file hash is null: {relative}")
         elif not path.is_file():
-            mismatched += 1
+            counts["immutable_hash_mismatches"] += 1
             reasons.append(f"referenced file is missing: {relative}")
         elif file_sha256(path) != expected:
-            mismatched += 1
+            counts["immutable_hash_mismatches"] += 1
             reasons.append(f"referenced file hash mismatch: {relative}")
         else:
-            matched += 1
-    return checked, matched, mismatched
+            counts["immutable_hash_matches"] += 1
+    return counts, warnings
 
 
 def _check_directory_membership(root: Path, manifest: Mapping[str, Any], reasons: list[str]) -> None:
@@ -426,8 +534,15 @@ def _check_protected_hashes(
     manifest: Mapping[str, Any],
     root: Path,
     reasons: list[str],
-) -> list[str]:
+) -> tuple[list[str], dict[str, int]]:
     warnings: list[str] = []
+    counts = {
+        "immutable_checked_files": 0,
+        "immutable_hash_matches": 0,
+        "immutable_hash_mismatches": 0,
+        "mutable_references_checked": 0,
+        "mutable_reference_drifts": 0,
+    }
     for section in ("gate_v1", "failure_diagnostics"):
         hashes = _nested_get(manifest, section, "protected_input_hashes")
         if not isinstance(hashes, dict) or hashes.get("before") != hashes.get("after"):
@@ -435,20 +550,26 @@ def _check_protected_hashes(
     records = manifest.get("protected_inputs")
     if not isinstance(records, list) or not records:
         reasons.append("protected input hash records are missing")
-        return
+        return warnings, counts
     for record in records:
         if not isinstance(record, dict) or not isinstance(record.get("path"), str) or not isinstance(record.get("sha256"), str):
             reasons.append("protected input hash record is invalid")
             continue
         path = root / record["path"]
+        mutable = record["path"] in MUTABLE_REFERENCE_PATHS
+        if mutable:
+            counts["mutable_references_checked"] += 1
+            if not path.is_file() or file_sha256(path) != record["sha256"]:
+                counts["mutable_reference_drifts"] += 1
+                warnings.append(_mutable_reference_warning(record["path"]))
+            continue
+        counts["immutable_checked_files"] += 1
         if not path.is_file() or file_sha256(path) != record["sha256"]:
-            if record["path"] in SCHEMA_REFERENCE_DRIFT_PATHS:
-                warnings.append(
-                    "mutable schema-reference drift: " + record["path"]
-                )
-            else:
-                reasons.append(f"protected input hash mismatch: {record['path']}")
-    return warnings
+            counts["immutable_hash_mismatches"] += 1
+            reasons.append(f"protected input hash mismatch: {record['path']}")
+        else:
+            counts["immutable_hash_matches"] += 1
+    return warnings, counts
 
 
 def _check_boundaries(manifest: Mapping[str, Any], reasons: list[str]) -> None:
@@ -468,14 +589,36 @@ def _check_boundaries(manifest: Mapping[str, Any], reasons: list[str]) -> None:
             reasons.append(f"closeout boundary is invalid: {key}={boundaries.get(key)!r}")
 
 
-def _check_current_state(manifest: Mapping[str, Any], reasons: list[str]) -> None:
-    checks = _nested_get(manifest, "current_state_document", "required_conclusion_checks")
-    if not isinstance(checks, dict):
+def _check_current_state(
+    root: Path,
+    manifest: Mapping[str, Any],
+    reasons: list[str],
+) -> dict[str, bool]:
+    historical_checks = _nested_get(
+        manifest,
+        "current_state_document",
+        "required_conclusion_checks",
+    )
+    if not isinstance(historical_checks, dict):
         reasons.append("current research state conclusion checks are missing")
-        return
+    document = _nested_get(manifest, "current_state_document")
+    if not isinstance(document, dict) or document.get("path") != CURRENT_STATE.as_posix():
+        reasons.append("current research state reference path is invalid")
+    checks = _state_checks(root / CURRENT_STATE)
     for fact, present in checks.items():
         if present is not True:
-            reasons.append(f"current research state is missing closeout conclusion: {fact}")
+            reasons.append(f"current_state_gate_closure_fact_missing:{fact}")
+    reversals = _state_reversal_checks(root / CURRENT_STATE)
+    for marker, present in reversals.items():
+        if present:
+            reasons.append(f"current_state_gate_closure_fact_reversed:{marker}")
+    return checks
+
+
+def _mutable_reference_warning(relative: str) -> str:
+    if relative == CURRENT_STATE.as_posix():
+        return "mutable current-state reference drift: " + relative
+    return "mutable schema-reference drift: " + relative
 
 
 def _nested_get(value: Any, *keys: str) -> Any:
@@ -504,14 +647,26 @@ def _report(
     gate_candidate_status: str | None,
     diagnostic_status: str | None,
     primary_conclusion: str | None,
+    *,
+    mutable_references_checked: int = 0,
+    mutable_reference_drifts: int = 0,
+    current_state_gate_closure_checks: Mapping[str, bool] | None = None,
 ) -> dict[str, Any]:
     return {
         "closeout_ready": closeout_ready,
         "blocking_reasons": sorted(set(blocking_reasons)),
         "warnings": warnings,
-        "checked_file_count": checked_file_count,
+        "checked_file_count": checked_file_count + mutable_references_checked,
         "hash_match_count": hash_match_count,
         "hash_mismatch_count": hash_mismatch_count,
+        "immutable_checked_files": checked_file_count,
+        "immutable_hash_matches": hash_match_count,
+        "immutable_hash_mismatches": hash_mismatch_count,
+        "mutable_references_checked": mutable_references_checked,
+        "mutable_reference_drifts": mutable_reference_drifts,
+        "current_state_gate_closure_checks": dict(
+            current_state_gate_closure_checks or {}
+        ),
         "gate_candidate_status": gate_candidate_status,
         "diagnostic_status": diagnostic_status,
         "primary_conclusion": primary_conclusion,

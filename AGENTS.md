@@ -11,6 +11,8 @@ Before any research task, read:
 - `docs/operations/baseline_failure_opportunity_diagnostics_runbook.md`
 - `docs/operations/opportunity_gate_counterfactual_runbook.md`
 - `docs/operations/opportunity_gate_failure_diagnostics_runbook.md`
+- `docs/operations/ml_shadow_daily_ops_runbook.md`
+- `docs/operations/post_july_independent_refresh_runbook.md`
 - `data/research_state/opportunity_gate_v1_closeout_manifest.json`
 - `docs/token_saving_protocol.md`
 

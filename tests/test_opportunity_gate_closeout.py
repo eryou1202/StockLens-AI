@@ -92,14 +92,22 @@ def create_fixture(root: Path) -> None:
     protected = root / "data/protected_input.txt"
     protected.parent.mkdir(parents=True, exist_ok=True)
     protected.write_text("frozen\n", encoding="utf-8")
+    july_archive = root / "data/research_state/july_2026_research_archive_manifest.json"
+    write_json(july_archive, {"archive_name": "july_2026"})
     write_output_files(diagnostic, DIAGNOSTIC_OUTPUT_FILES)
     write_json(diagnostic / "opportunity_gate_v1_failure_summary.json", diagnostic_summary())
     write_json(
         diagnostic / "opportunity_gate_v1_failure_metadata.json",
         {
             "output_hashes": output_hashes(diagnostic, DIAGNOSTIC_OUTPUT_FILES),
-            "input_hashes_before": {"data/protected_input.txt": file_sha256(protected)},
-            "input_hashes_after": {"data/protected_input.txt": file_sha256(protected)},
+            "input_hashes_before": {
+                "data/protected_input.txt": file_sha256(protected),
+                "data/research_state/july_2026_research_archive_manifest.json": file_sha256(july_archive),
+            },
+            "input_hashes_after": {
+                "data/protected_input.txt": file_sha256(protected),
+                "data/research_state/july_2026_research_archive_manifest.json": file_sha256(july_archive),
+            },
         },
     )
 
@@ -116,6 +124,7 @@ def create_fixture(root: Path) -> None:
             "No Shadow, Production, recommendation, position, acceptance, threshold, exposure-state, or Gate v2 change is approved",
             "Gate v1 research line is closed",
             "future independent data",
+            "future independent evidence does not restore Gate candidate eligibility",
         ]),
         encoding="utf-8",
     )
@@ -180,6 +189,7 @@ class OpportunityGateCloseoutTests(unittest.TestCase):
         report = self.report()
         self.assertFalse(report["closeout_ready"])
         self.assertGreater(report["hash_mismatch_count"], 0)
+        self.assertGreater(report["immutable_hash_mismatches"], 0)
 
     def test_07_boundaries_require_no_shadow_production_registry_or_v2(self) -> None:
         self.manifest["final_boundaries"]["v2_approved"] = True
@@ -221,6 +231,91 @@ class OpportunityGateCloseoutTests(unittest.TestCase):
         args = create_parser().parse_args([])
         self.assertEqual(args.output, str(CLOSEOUT_MANIFEST))
         self.assertNotIn("--overwrite", create_parser()._option_string_actions)
+
+    def test_13_current_state_drift_with_post_july_content_is_warning_only(self) -> None:
+        state = self.root / "docs/current_research_state.md"
+        expected_sha = self.manifest["current_state_document"]["sha256"]
+        state.write_text(
+            state.read_text(encoding="utf-8")
+            + "\nPost-July and Daily Ops status updated.\n",
+            encoding="utf-8",
+        )
+        report = self.report()
+        self.assertTrue(report["closeout_ready"])
+        self.assertEqual(report["immutable_hash_mismatches"], 0)
+        self.assertEqual(report["mutable_reference_drifts"], 1)
+        self.assertIn(
+            "mutable current-state reference drift: docs/current_research_state.md",
+            report["warnings"],
+        )
+        self.assertEqual(
+            self.manifest["current_state_document"]["sha256"],
+            expected_sha,
+        )
+
+    def test_14_missing_live_gate_rejected_fact_blocks(self) -> None:
+        state = self.root / "docs/current_research_state.md"
+        state.write_text(
+            state.read_text(encoding="utf-8").replace(
+                "Opportunity Gate v1 remains rejected\n",
+                "",
+            ),
+            encoding="utf-8",
+        )
+        report = self.report()
+        self.assertFalse(report["closeout_ready"])
+        self.assertIn(
+            "current_state_gate_closure_fact_missing:gate_v1_rejected",
+            report["blocking_reasons"],
+        )
+
+    def test_15_live_gate_approved_fact_blocks(self) -> None:
+        state = self.root / "docs/current_research_state.md"
+        state.write_text(
+            state.read_text(encoding="utf-8").replace(
+                "Opportunity Gate v1 remains rejected",
+                "Opportunity Gate v1 is approved",
+            ),
+            encoding="utf-8",
+        )
+        report = self.report()
+        self.assertFalse(report["closeout_ready"])
+        self.assertIn(
+            "current_state_gate_closure_fact_reversed:gate_v1_approved",
+            report["blocking_reasons"],
+        )
+
+    def test_16_july_archive_manifest_drift_is_warning_only(self) -> None:
+        archive = self.root / "data/research_state/july_2026_research_archive_manifest.json"
+        archive.write_text('{"archive_name":"updated"}', encoding="utf-8")
+        report = self.report()
+        self.assertTrue(report["closeout_ready"])
+        self.assertEqual(report["immutable_hash_mismatches"], 0)
+        self.assertEqual(report["mutable_reference_drifts"], 1)
+        self.assertIn(
+            "mutable schema-reference drift: "
+            "data/research_state/july_2026_research_archive_manifest.json",
+            report["warnings"],
+        )
+
+    def test_17_unmarked_document_hash_drift_remains_immutable(self) -> None:
+        document = self.root / "docs/archived_research_note.md"
+        document.write_text("frozen\n", encoding="utf-8")
+        self.manifest["protected_inputs"].append({
+            "path": "docs/archived_research_note.md",
+            "sha256": file_sha256(document),
+        })
+        self.rewrite()
+        document.write_text("changed\n", encoding="utf-8")
+        report = self.report()
+        self.assertFalse(report["closeout_ready"])
+        self.assertGreater(report["immutable_hash_mismatches"], 0)
+        self.assertTrue(
+            any("protected input hash mismatch" in item for item in report["blocking_reasons"])
+        )
+
+    def test_18_repeated_verifier_is_deterministic(self) -> None:
+        self.assertEqual(self.report(), self.report())
 
 
 if __name__ == "__main__":

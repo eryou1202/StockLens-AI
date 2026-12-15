@@ -13,11 +13,15 @@ from src.research.research_preflight import (
     DEFAULT_EXECUTABLE_METADATA,
     DEFAULT_EXECUTABLE_OUTCOMES,
     DEFAULT_MARKET_SOURCE_MANIFEST,
+    DEFAULT_POST_JULY_OUTPUT,
+    DEFAULT_POST_JULY_TARGET_DATE,
+    DEFAULT_POST_JULY_WORKING_DATASET,
     NONLINEAR_WORKFLOW,
     NONLINEAR_FAILURE_DIAGNOSTIC_WORKFLOW,
     BASELINE_FAILURE_OPPORTUNITY_DIAGNOSTIC_WORKFLOW,
     OPPORTUNITY_GATE_WORKFLOW,
     OPPORTUNITY_GATE_FAILURE_DIAGNOSTIC_WORKFLOW,
+    POST_JULY_INDEPENDENT_REFRESH_WORKFLOW,
     PROJECT_ROOT,
     ResearchPreflight,
     ResearchPreflightConfig,
@@ -38,6 +42,7 @@ def build_parser() -> argparse.ArgumentParser:
             BASELINE_FAILURE_OPPORTUNITY_DIAGNOSTIC_WORKFLOW,
             OPPORTUNITY_GATE_WORKFLOW,
             OPPORTUNITY_GATE_FAILURE_DIAGNOSTIC_WORKFLOW,
+            POST_JULY_INDEPENDENT_REFRESH_WORKFLOW,
         ],
         default=WORKFLOW,
     )
@@ -83,6 +88,29 @@ def build_parser() -> argparse.ArgumentParser:
         default="data/research_state/july_2026_research_archive_manifest.json",
     )
     parser.add_argument("--state-document", default="docs/current_research_state.md")
+    parser.add_argument(
+        "--post-july-working-dataset",
+        default=DEFAULT_POST_JULY_WORKING_DATASET,
+    )
+    parser.add_argument(
+        "--post-july-frozen-dataset",
+        default="data/ml/ml_research_dataset_liquid500_context_relative_daily_latest.csv",
+    )
+    parser.add_argument(
+        "--post-july-executable-contract-dir",
+        default="data/ml/executable_evaluation_runs/month_end_20260731_contract_a",
+    )
+    parser.add_argument(
+        "--post-july-canonical-cache-dir",
+        default="data/ml/cache/baostock/1d/qfq",
+    )
+    parser.add_argument(
+        "--post-july-target-date", default=DEFAULT_POST_JULY_TARGET_DATE
+    )
+    parser.add_argument(
+        "--post-july-output-dir",
+        default=DEFAULT_POST_JULY_OUTPUT,
+    )
     return parser
 
 
@@ -104,6 +132,12 @@ def execute(args: argparse.Namespace) -> dict:
         opportunity_gate_failure_output=args.opportunity_gate_failure_output,
         archive_manifest=args.archive_manifest,
         state_document=args.state_document,
+        post_july_working_dataset=args.post_july_working_dataset,
+        post_july_frozen_dataset=args.post_july_frozen_dataset,
+        post_july_executable_contract_dir=args.post_july_executable_contract_dir,
+        post_july_canonical_cache_dir=args.post_july_canonical_cache_dir,
+        post_july_target_date=args.post_july_target_date,
+        post_july_output_dir=args.post_july_output_dir,
     ))
     output = args.output or (
         "data/research_state/opportunity_gate_failure_diagnostics_preflight.json"
@@ -115,13 +149,16 @@ def execute(args: argparse.Namespace) -> dict:
         "data/research_state/baseline_failure_opportunity_preflight.json"
         if args.workflow == BASELINE_FAILURE_OPPORTUNITY_DIAGNOSTIC_WORKFLOW
         else (
-        "data/research_state/nonlinear_failure_diagnostics_preflight.json"
+        "data/research_state/post_july_independent_refresh_preflight.json"
+        if args.workflow == POST_JULY_INDEPENDENT_REFRESH_WORKFLOW
+        else (
+            "data/research_state/nonlinear_failure_diagnostics_preflight.json"
         if args.workflow == NONLINEAR_FAILURE_DIAGNOSTIC_WORKFLOW
         else (
             "data/research_state/nonlinear_same_target_preflight.json"
             if args.workflow == NONLINEAR_WORKFLOW
             else "data/research_state/training_memory_preflight.json"
-        ))))
+        )))))
     )
     return service.run(output)
 

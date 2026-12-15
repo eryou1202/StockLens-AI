@@ -1,0 +1,14 @@
+{
+  "status": "audited",
+  "target_date": "2026-09-02",
+  "universe_count": 500,
+  "tradable_count": 499,
+  "legitimate_non_trading_count": 1,
+  "legitimate_non_trading_symbols": [
+    "688432.SH"
+  ],
+  "no_bar_count": 0,
+  "no_bar": [],
+  "invalid_cache_count": 0,
+  "invalid_cache": []
+}

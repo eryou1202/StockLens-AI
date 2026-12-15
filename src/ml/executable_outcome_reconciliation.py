@@ -233,6 +233,7 @@ def build_market_snapshot_contract(
     frequency: str,
     adjustment: str,
     stored_market_data_hash: str | None,
+    market_end_date: str | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[str, Any], dict[str, Any]]:
     symbols = sorted(oof["symbol"].astype(str).str.upper().unique())
     prediction_dates = pd.to_datetime(
@@ -240,6 +241,13 @@ def build_market_snapshot_contract(
     ).dt.normalize()
     prediction_min = prediction_dates.min().date().isoformat()
     prediction_max = prediction_dates.max().date().isoformat()
+    requested_market_end = (
+        prediction_max
+        if market_end_date is None
+        else pd.Timestamp(market_end_date).date().isoformat()
+    )
+    if pd.Timestamp(requested_market_end) < pd.Timestamp(prediction_max):
+        raise ValueError("market_end_date must not precede the OOF prediction maximum")
     repository = LocalMarketDataRepository(
         market_data_path,
         provider=provider,
@@ -249,7 +257,7 @@ def build_market_snapshot_contract(
     coverage_index, coverage_summary = repository.build_coverage_index(
         symbols,
         start_date=prediction_min,
-        end_date=prediction_max,
+        end_date=requested_market_end,
         expected_trading_dates=[
             value.date().isoformat()
             for value in sorted(prediction_dates.unique())
@@ -260,7 +268,7 @@ def build_market_snapshot_contract(
         errors="coerce",
     ).max()
     market_end = (
-        prediction_max
+        requested_market_end
         if pd.isna(coverage_end)
         else pd.Timestamp(coverage_end).date().isoformat()
     )
@@ -281,6 +289,7 @@ def build_market_snapshot_contract(
         "adjustment": adjustment,
         "prediction_date_min": prediction_min,
         "prediction_date_max": prediction_max,
+        "requested_market_end": requested_market_end,
         "market_load_end": market_end,
         "stored_market_data_hash": stored_market_data_hash,
         "current_market_data_hash": current_hash,

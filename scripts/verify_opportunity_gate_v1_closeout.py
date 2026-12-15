@@ -33,6 +33,11 @@ def main() -> None:
     print("Checked files: " + str(report["checked_file_count"]))
     print("Hash matches: " + str(report["hash_match_count"]))
     print("Hash mismatches: " + str(report["hash_mismatch_count"]))
+    print("Immutable checked files: " + str(report["immutable_checked_files"]))
+    print("Immutable hash matches: " + str(report["immutable_hash_matches"]))
+    print("Immutable hash mismatches: " + str(report["immutable_hash_mismatches"]))
+    print("Mutable references checked: " + str(report["mutable_references_checked"]))
+    print("Mutable reference drifts: " + str(report["mutable_reference_drifts"]))
     print("Next trigger: " + report["next_operational_trigger"])
     if report["warnings"]:
         print(json.dumps(report["warnings"], ensure_ascii=False))

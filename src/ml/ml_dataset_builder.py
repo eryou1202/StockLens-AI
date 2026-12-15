@@ -44,8 +44,11 @@ class MLDatasetBuilder:
             # hide earlier index history.
             self.context_provider = create_market_data_provider(
                 settings.market_provider,
-                cache_dir="data/ml/context_cache",
-                use_cache=False,
+                # Daily operations must remain cache-backed.  A context cache miss
+                # is a data-contract failure for the caller to handle, not a reason
+                # to silently switch this builder to a second online data path.
+                cache_dir=cache_dir,
+                use_cache=use_cache,
             )
         self.feature_builder = MLFeatureBuilder()
         self.label_builder = MLLabelBuilder()

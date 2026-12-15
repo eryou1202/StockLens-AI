@@ -39,6 +39,49 @@ OUTPUT_COLUMNS = [
 SHADOW_NOTE = "Research-only shadow signal; not a formal recommendation or investment advice."
 
 
+def _latest_promotion_allowed(
+    latest_path: Path,
+    manifest: dict[str, Any],
+    policy: str,
+) -> bool:
+    """Keep historical replay from silently moving the live latest pointer."""
+    if policy not in {"auto", "always", "never"}:
+        raise ValueError("latest promotion policy must be auto, always, or never")
+    if policy == "never":
+        return False
+    if policy == "auto" and manifest["generation_mode"] == "historical_replay":
+        return False
+    if not latest_path.exists():
+        return True
+    existing = pd.read_csv(latest_path, encoding="utf-8-sig", low_memory=False)
+    required = {"as_of_date", "shadow_batch_id", "manifest_id"}
+    missing = sorted(required.difference(existing.columns))
+    if missing:
+        raise ValueError(f"existing latest Shadow is missing identity columns: {missing}")
+    dates = pd.to_datetime(existing["as_of_date"], errors="coerce")
+    if dates.isna().any() or dates.empty:
+        raise ValueError("existing latest Shadow has invalid as_of_date values")
+    existing_date = dates.max().date().isoformat()
+    incoming_date = str(manifest["prediction_date"])
+    if incoming_date < existing_date:
+        return False
+    if incoming_date > existing_date:
+        return True
+    existing_pairs = {
+        (str(row.shadow_batch_id), str(row.manifest_id))
+        for row in existing.loc[dates.dt.strftime("%Y-%m-%d").eq(existing_date), [
+            "shadow_batch_id", "manifest_id"
+        ]].itertuples(index=False)
+    }
+    incoming_pair = (str(manifest["shadow_batch_id"]), str(manifest["manifest_id"]))
+    if existing_pairs != {incoming_pair}:
+        raise ValueError(
+            "same-date latest Shadow batches are ambiguous; refusing to select one "
+            "by file order"
+        )
+    return True
+
+
 def _date(value: str) -> datetime:
     return datetime.strptime(value, "%Y-%m-%d")
 
@@ -156,6 +199,61 @@ def _annotate_frame(frame: pd.DataFrame) -> pd.DataFrame:
     return result.reindex(columns=OUTPUT_COLUMNS)
 
 
+def build_shadow_signal_frame(
+    predict: pd.DataFrame,
+    pipeline: Any,
+    features: list[str],
+    *,
+    thresholds: list[int],
+    model_id: str,
+    model_name: str,
+    target: str,
+    as_of_date: str,
+    manifest_values: dict[str, Any] | None = None,
+) -> pd.DataFrame:
+    """Score and annotate one cross-section without writing Shadow artifacts."""
+
+    result = predict.copy()
+    result["ml_score"] = pipeline.predict_proba(
+        MLPreprocessor.numeric_frame(result, features)
+    )[:, 1]
+    result = result.sort_values(
+        ["ml_score", "symbol"], ascending=[False, True], kind="stable"
+    ).reset_index(drop=True)
+    manifest_fields = manifest_values or {}
+    rows: list[dict[str, Any]] = []
+    for index, item in result.iterrows():
+        rank = index + 1
+        bucket, action = _bucket(rank, thresholds)
+        rows.append({
+            "as_of_date": as_of_date,
+            "symbol": str(item.get("symbol")),
+            "stock_name": _text(item.get("stock_name")),
+            "ml_model_id": model_id,
+            "ml_model_name": model_name,
+            "ml_target": target,
+            "ml_score": _number(item.get("ml_score")),
+            "ml_rank": rank,
+            "ml_bucket": bucket,
+            "quant_score": _number(item.get("quant_score")),
+            "candidate_bucket": _text(item.get("candidate_bucket")),
+            "risk_flags": _risk_flags(item.get("risk_flags")),
+            "return_5d": _number(item.get("return_5d")),
+            "return_20d": _number(item.get("return_20d")),
+            "volume_ratio_5d": _number(item.get("volume_ratio_5d")),
+            "risk_score": _number(item.get("risk_score")),
+            "overheat_score": _number(item.get("overheat_score")),
+            "breadth_up_ratio_5d": _number(item.get("breadth_up_ratio_5d")),
+            "breadth_above_ma20_ratio": _number(
+                item.get("breadth_above_ma20_ratio")
+            ),
+            "shadow_action": action,
+            "shadow_note": SHADOW_NOTE,
+            **manifest_fields,
+        })
+    return _annotate_frame(pd.DataFrame(rows))
+
+
 def _train_shadow_model(
     frame: pd.DataFrame,
     dates: pd.Series,
@@ -187,6 +285,63 @@ def _train_shadow_model(
         "training_start_date": train_dates.min().date().isoformat(),
         "training_end_date": train_dates.max().date().isoformat(),
         "label_maturity_cutoff": train_end.date().isoformat(),
+    }
+
+
+def replay_shadow_signals(
+    frame: pd.DataFrame,
+    *,
+    as_of_date: str,
+    target: str = "future_top30_5d",
+    thresholds: tuple[int, int, int] = (10, 20, 50),
+) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """Replay the formal Logistic Shadow path without producing a batch."""
+
+    ordered_thresholds = sorted(set(int(value) for value in thresholds))
+    if len(ordered_thresholds) != 3 or ordered_thresholds[0] <= 0:
+        raise ValueError("thresholds must contain three distinct positive values")
+    required = {"as_of_date", "symbol", target}
+    missing = sorted(required.difference(frame.columns))
+    if missing:
+        raise ValueError(f"dataset missing columns: {missing}")
+    dates = pd.to_datetime(frame["as_of_date"], errors="coerce").dt.normalize()
+    if dates.isna().any():
+        raise ValueError("dataset contains invalid as_of_date values")
+    as_of = pd.Timestamp(as_of_date).normalize()
+    predict = frame.loc[dates.eq(as_of)].copy()
+    if predict.empty:
+        raise ValueError(f"dataset has no samples for {as_of.date().isoformat()}")
+    earlier_dates = dates.loc[dates.lt(as_of)]
+    if earlier_dates.empty:
+        raise ValueError("dataset has no date before as-of-date for training")
+    train_end = earlier_dates.max().normalize()
+    pipeline, features, train_samples, training_info = _train_shadow_model(
+        frame,
+        dates,
+        target,
+        train_end,
+    )
+    model_id = f"shadow_logistic_{target}_{train_end.strftime('%Y%m%d')}"
+    model_name = f"shadow_logistic_{target}"
+    output = build_shadow_signal_frame(
+        predict,
+        pipeline,
+        features,
+        thresholds=ordered_thresholds,
+        model_id=model_id,
+        model_name=model_name,
+        target=target,
+        as_of_date=as_of.date().isoformat(),
+    )
+    return output, {
+        "train_samples": int(train_samples),
+        "predict_samples": int(len(output)),
+        "features": list(features),
+        "target": target,
+        "model_type": "logistic",
+        "prediction_timing": "after_close",
+        "top_k_thresholds": ordered_thresholds,
+        **training_info,
     }
 
 
@@ -257,6 +412,15 @@ def main() -> None:
         ),
     )
     parser.add_argument("--shadow-batch-id")
+    parser.add_argument(
+        "--promote-latest",
+        choices=["auto", "always", "never"],
+        default="auto",
+        help=(
+            "auto promotes only a non-regressing live Shadow; historical replay "
+            "does not update ml_shadow_latest"
+        ),
+    )
     args = parser.parse_args()
 
     thresholds = sorted(set(args.top_k))
@@ -319,16 +483,6 @@ def main() -> None:
         model_id = args.model_id or (
             f"shadow_{args.model}_{args.target}_{train_end.strftime('%Y%m%d')}"
         )
-    try:
-        predict["ml_score"] = pipeline.predict_proba(
-            MLPreprocessor.numeric_frame(predict, features)
-        )[:, 1]
-    except Exception as exc:
-        parser.error(f"shadow prediction failed: {type(exc).__name__}: {exc}")
-    predict = predict.sort_values(
-        ["ml_score", "symbol"], ascending=[False, True], kind="stable"
-    ).reset_index(drop=True)
-
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     model_version = args.model_version or model_id
@@ -358,41 +512,29 @@ def main() -> None:
         research_only=True,
         formal_recommendation_enabled=False,
     )
-    manifest_id, manifest_path = write_shadow_manifest(output_dir, manifest)
-    manifest_values = manifest_history_values(manifest_id, manifest)
-
-    rows: list[dict[str, Any]] = []
-    for index, item in predict.iterrows():
-        rank = index + 1
-        bucket, action = _bucket(rank, thresholds)
-        rows.append({
-            "as_of_date": as_of.date().isoformat(),
-            "symbol": str(item.get("symbol")),
-            "stock_name": _text(item.get("stock_name")),
-            "ml_model_id": model_id,
-            "ml_model_name": model_name,
-            "ml_target": args.target,
-            "ml_score": _number(item.get("ml_score")),
-            "ml_rank": rank,
-            "ml_bucket": bucket,
-            "quant_score": _number(item.get("quant_score")),
-            "candidate_bucket": _text(item.get("candidate_bucket")),
-            "risk_flags": _risk_flags(item.get("risk_flags")),
-            "return_5d": _number(item.get("return_5d")),
-            "return_20d": _number(item.get("return_20d")),
-            "volume_ratio_5d": _number(item.get("volume_ratio_5d")),
-            "risk_score": _number(item.get("risk_score")),
-            "overheat_score": _number(item.get("overheat_score")),
-            "breadth_up_ratio_5d": _number(item.get("breadth_up_ratio_5d")),
-            "breadth_above_ma20_ratio": _number(item.get("breadth_above_ma20_ratio")),
-            "shadow_action": action,
-            "shadow_note": SHADOW_NOTE,
-            **manifest_values,
-        })
-    output = _annotate_frame(pd.DataFrame(rows))
     latest_csv = output_dir / "ml_shadow_latest.csv"
     latest_json = output_dir / "ml_shadow_latest.json"
     history_csv = output_dir / "ml_shadow_history.csv"
+    promote_latest = _latest_promotion_allowed(
+        latest_csv, manifest, args.promote_latest
+    )
+    manifest_id, manifest_path = write_shadow_manifest(output_dir, manifest)
+    manifest_values = manifest_history_values(manifest_id, manifest)
+
+    try:
+        output = build_shadow_signal_frame(
+            predict,
+            pipeline,
+            features,
+            thresholds=thresholds,
+            model_id=model_id,
+            model_name=model_name,
+            target=args.target,
+            as_of_date=as_of.date().isoformat(),
+            manifest_values=manifest_values,
+        )
+    except Exception as exc:
+        parser.error(f"shadow prediction failed: {type(exc).__name__}: {exc}")
     latest_payload = {
         "research_only": True,
         "as_of_date": as_of.date().isoformat(),
@@ -405,6 +547,7 @@ def main() -> None:
         "manifest_path": str(manifest_path),
         "manifest": manifest,
         "records": _records(output),
+        "latest_promoted": promote_latest,
     }
     append_manifest_history(
         output_dir / "ml_shadow_manifest_history.csv",
@@ -412,8 +555,9 @@ def main() -> None:
         manifest_path,
     )
     append_shadow_history(history_csv, output)
-    atomic_write_csv(latest_csv, output)
-    atomic_write_json(latest_json, latest_payload)
+    if promote_latest:
+        atomic_write_csv(latest_csv, output)
+        atomic_write_json(latest_json, latest_payload)
 
     risk_level_counts = {
         level: int(output["shadow_risk_level"].eq(level).sum())
@@ -447,6 +591,7 @@ def main() -> None:
     print(f"manifest_id: {manifest_id}")
     print(f"shadow_batch_id: {manifest['shadow_batch_id']}")
     print(f"generation_mode: {manifest['generation_mode']}")
+    print(f"latest_promoted: {promote_latest}")
     print("batch_identity_semantics: generated_at_is_part_of_identity")
     print(f"manifest_json: {manifest_path}")
 

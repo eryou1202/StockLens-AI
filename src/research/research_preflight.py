@@ -11,6 +11,7 @@ from typing import Any
 import pandas as pd
 
 from src.ml.executable_outcome_reconciliation import (
+    build_evaluator_from_metadata,
     validate_frozen_contract_manifest,
 )
 from src.ml.regime_interaction_challenger import (
@@ -48,6 +49,16 @@ from src.ml.training_memory_counterfactual import (
     TrainingMemoryCounterfactual,
 )
 from src.ml.unified_model_evaluation import UnifiedModelEvaluator
+from src.ml.post_july_independent_refresh import (
+    DEFAULT_CACHE_DIR as DEFAULT_POST_JULY_CACHE_DIR,
+    DEFAULT_EXECUTABLE_DIR as DEFAULT_POST_JULY_EXECUTABLE_DIR,
+    DEFAULT_FROZEN_DATASET as DEFAULT_POST_JULY_FROZEN_DATASET,
+    DEFAULT_TARGET_DATE as DEFAULT_POST_JULY_TARGET_DATE,
+    DEFAULT_WORKING_DATASET as DEFAULT_POST_JULY_WORKING_DATASET,
+    PostJulyIndependentRefresh,
+    PostJulyIndependentRefreshConfig,
+    PostJulyIndependentRefreshError,
+)
 
 
 WORKFLOW = "training-memory"
@@ -62,6 +73,7 @@ OPPORTUNITY_GATE_WORKFLOW = "opportunity-gate-counterfactual"
 OPPORTUNITY_GATE_FAILURE_DIAGNOSTIC_WORKFLOW = (
     "opportunity-gate-failure-diagnostics"
 )
+POST_JULY_INDEPENDENT_REFRESH_WORKFLOW = "post-july-independent-refresh"
 SUPPORTED_WORKFLOWS = (
     WORKFLOW,
     NONLINEAR_WORKFLOW,
@@ -69,6 +81,7 @@ SUPPORTED_WORKFLOWS = (
     BASELINE_FAILURE_OPPORTUNITY_DIAGNOSTIC_WORKFLOW,
     OPPORTUNITY_GATE_WORKFLOW,
     OPPORTUNITY_GATE_FAILURE_DIAGNOSTIC_WORKFLOW,
+    POST_JULY_INDEPENDENT_REFRESH_WORKFLOW,
 )
 PREFLIGHT_VERSION = "research_preflight_v1_2"
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -115,6 +128,9 @@ DEFAULT_NONLINEAR_FAILURE_OUTPUT = (
 )
 DEFAULT_BASELINE_FAILURE_OPPORTUNITY_OUTPUT = (
     "data/ml/diagnostics/baseline_failure_opportunity_v1"
+)
+DEFAULT_POST_JULY_OUTPUT = (
+    "data/ml/post_july_refresh/20260814"
 )
 
 
@@ -382,6 +398,44 @@ def opportunity_gate_command(mode: str) -> str:
     return "\n".join(lines)
 
 
+def post_july_independent_refresh_cli_arguments() -> list[str]:
+    return [
+        "--mode",
+        "execute",
+        "--target-date",
+        DEFAULT_POST_JULY_TARGET_DATE,
+        "--working-dataset",
+        DEFAULT_POST_JULY_WORKING_DATASET,
+        "--frozen-dataset",
+        DEFAULT_POST_JULY_FROZEN_DATASET,
+        "--frozen-oof",
+        DEFAULT_BASELINE_OOF,
+        "--frozen-metadata",
+        DEFAULT_BASELINE_METADATA,
+        "--frozen-summary",
+        DEFAULT_BASELINE_SUMMARY,
+        "--executable-contract-dir",
+        DEFAULT_POST_JULY_EXECUTABLE_DIR,
+        "--canonical-cache-dir",
+        DEFAULT_POST_JULY_CACHE_DIR,
+    ]
+
+
+def post_july_independent_refresh_command() -> str:
+    tokens = [
+        VENV_PYTHON,
+        "-m",
+        "scripts.run_post_july_independent_refresh",
+        *post_july_independent_refresh_cli_arguments(),
+    ]
+    lines = [" ".join(tokens[:3]) + " `"]
+    arguments = tokens[3:]
+    for index in range(0, len(arguments), 2):
+        suffix = " `" if index + 2 < len(arguments) else ""
+        lines.append(f"  {arguments[index]} {arguments[index + 1]}{suffix}")
+    return "\n".join(lines)
+
+
 @dataclass(frozen=True)
 class ResearchPreflightConfig:
     workflow: str = WORKFLOW
@@ -400,6 +454,12 @@ class ResearchPreflightConfig:
     opportunity_gate_failure_output: str = str(DEFAULT_OPPORTUNITY_GATE_FAILURE_OUTPUT)
     archive_manifest: str = str(DEFAULT_GATE_FAILURE_ARCHIVE_MANIFEST)
     state_document: str = str(DEFAULT_GATE_FAILURE_STATE_DOCUMENT)
+    post_july_working_dataset: str = DEFAULT_POST_JULY_WORKING_DATASET
+    post_july_frozen_dataset: str = DEFAULT_POST_JULY_FROZEN_DATASET
+    post_july_executable_contract_dir: str = DEFAULT_POST_JULY_EXECUTABLE_DIR
+    post_july_canonical_cache_dir: str = DEFAULT_POST_JULY_CACHE_DIR
+    post_july_target_date: str = DEFAULT_POST_JULY_TARGET_DATE
+    post_july_output_dir: str = DEFAULT_POST_JULY_OUTPUT
 
     def validate(self) -> None:
         if self.workflow not in SUPPORTED_WORKFLOWS:
@@ -536,6 +596,15 @@ class ResearchPreflight:
                     "warnings": [],
                 }
             return self.check_opportunity_gate_failure_diagnostic_contract(paths)
+        if self.config.workflow == POST_JULY_INDEPENDENT_REFRESH_WORKFLOW:
+            if paths is None:
+                return {
+                    "workflow_contract_ready": False,
+                    "workflow": POST_JULY_INDEPENDENT_REFRESH_WORKFLOW,
+                    "blocking_reasons": ["post_july_paths_not_provided"],
+                    "warnings": [],
+                }
+            return self.check_post_july_independent_refresh_contract(paths)
         checks = {
             "hist_gradient_boosting_available": bool(
                 environment.get("hist_gradient_boosting_available")
@@ -570,6 +639,8 @@ class ResearchPreflight:
             return opportunity_gate_command("smoke")
         if self.config.workflow == OPPORTUNITY_GATE_FAILURE_DIAGNOSTIC_WORKFLOW:
             return opportunity_gate_failure_diagnostic_command()
+        if self.config.workflow == POST_JULY_INDEPENDENT_REFRESH_WORKFLOW:
+            return post_july_independent_refresh_command()
         if self.config.workflow == NONLINEAR_WORKFLOW:
             return nonlinear_same_target_command("smoke")
         return training_memory_command("smoke")
@@ -871,6 +942,121 @@ class ResearchPreflight:
             "v2_approved": False,
         }
 
+    def check_post_july_independent_refresh_contract(
+        self,
+        paths: dict[str, Path],
+    ) -> dict[str, Any]:
+        required = (
+            "post_july_working_dataset",
+            "post_july_working_dataset_metadata",
+            "post_july_frozen_dataset",
+            "baseline_oof",
+            "baseline_metadata",
+            "baseline_summary",
+            "executable_outcomes",
+            "executable_metadata",
+            "executable_audit",
+            "executable_contract_manifest",
+            "market_source_manifest",
+        )
+        blockers = [
+            f"missing_required_file:{name}"
+            for name in required
+            if not paths[name].is_file()
+        ]
+        frozen = None
+        snapshot = None
+        archived_boundaries = None
+        protected_input_hash_count = 0
+        if not blockers:
+            try:
+                candidate = PostJulyIndependentRefresh(
+                    PostJulyIndependentRefreshConfig(
+                        target_date=self.config.post_july_target_date,
+                        working_dataset_path=paths["post_july_working_dataset"],
+                        frozen_dataset_path=paths["post_july_frozen_dataset"],
+                        frozen_oof_path=paths["baseline_oof"],
+                        frozen_metadata_path=paths["baseline_metadata"],
+                        frozen_summary_path=paths["baseline_summary"],
+                        executable_contract_dir=paths[
+                            "executable_outcomes"
+                        ].parent,
+                        canonical_cache_dir=self.config.post_july_canonical_cache_dir,
+                        output_dir=paths["post_july_output_dir"],
+                    )
+                )
+                input_paths = candidate._input_paths()
+                frozen = candidate._validate_frozen_contract(
+                    UnifiedModelEvaluator.read_research_csv(
+                        paths["post_july_frozen_dataset"]
+                    ),
+                    pd.read_csv(paths["baseline_oof"], low_memory=False),
+                    json.loads(paths["baseline_metadata"].read_text(encoding="utf-8")),
+                    json.loads(paths["baseline_summary"].read_text(encoding="utf-8")),
+                    candidate._hashes(input_paths.values()),
+                )
+                archived_boundaries = (
+                    candidate._validate_archived_research_boundaries()
+                )
+                protected_input_hash_count = len(
+                    candidate._hashes(candidate._protected_paths(input_paths))
+                )
+                snapshot = candidate._snapshot_contract(
+                    UnifiedModelEvaluator.read_research_csv(
+                        paths["post_july_working_dataset"]
+                    ),
+                    frozen,
+                    json.loads(
+                        paths["post_july_working_dataset_metadata"].read_text(
+                            encoding="utf-8"
+                        )
+                    ),
+                )
+                if paths["post_july_output_dir"].exists():
+                    blockers.append("post_july_output_directory_already_exists")
+            except (
+                OSError,
+                ValueError,
+                PostJulyIndependentRefreshError,
+                pd.errors.ParserError,
+            ) as exc:
+                blockers.append(
+                    "post_july_contract_read_or_validation_failed:"
+                    + type(exc).__name__
+                    + ":"
+                    + str(exc)
+                )
+                exception_type = type(exc).__name__
+                exception_message = str(exc)
+            else:
+                exception_type = None
+                exception_message = None
+        else:
+            exception_type = None
+            exception_message = None
+        return {
+            "workflow_contract_ready": not blockers,
+            "workflow": POST_JULY_INDEPENDENT_REFRESH_WORKFLOW,
+            "checks": {
+                "frozen_baseline_contract": (
+                    None if frozen is None else frozen.get("contract")
+                ),
+                "snapshot_contract": snapshot,
+                "archived_research_boundaries": archived_boundaries,
+                "protected_input_hash_count": protected_input_hash_count,
+                "output_directory_must_not_exist": not paths[
+                    "post_july_output_dir"
+                ].exists(),
+            },
+            "blocking_reasons": sorted(set(blockers)),
+            "warnings": [],
+            "exception_type": exception_type,
+            "exception_message": exception_message,
+            "research_only": True,
+            "historical_oof_refit_allowed": False,
+            "production_write_allowed": False,
+        }
+
     def check_environment(self) -> dict[str, Any]:
         package_names = {
             "sklearn": "sklearn",
@@ -972,13 +1158,20 @@ class ResearchPreflight:
         }
 
     def check_files(self, paths: dict[str, Path]) -> dict[str, Any]:
+        # Versioned workflow outputs are deliberate non-input guards.  Their
+        # absence is required for a first run, so they cannot be reported as
+        # missing files alongside immutable inputs.
+        output_guards = {
+            "gate_failure_output",
+            "post_july_output_dir",
+        }
         statuses = {
             name: {
                 "path": str(path),
                 "exists": path.is_file(),
             }
             for name, path in paths.items()
-            if name != "gate_failure_output"
+            if name not in output_guards
         }
         missing = sorted(
             name for name, item in statuses.items() if not item["exists"]
@@ -1175,6 +1368,9 @@ class ResearchPreflight:
         self,
         paths: dict[str, Path],
     ) -> dict[str, Any]:
+        static_contract_mode = (
+            self.config.workflow == POST_JULY_INDEPENDENT_REFRESH_WORKFLOW
+        )
         required = (
             "baseline_oof",
             "executable_outcomes",
@@ -1189,17 +1385,28 @@ class ResearchPreflight:
                 "executable_contract_ready",
                 [f"missing_required_file:{name}" for name in missing],
             )
+        replay_error: str | None = None
         try:
             metadata = json.loads(
                 paths["executable_metadata"].read_text(encoding="utf-8")
             )
+            manifest_payload = json.loads(
+                paths["executable_contract_manifest"].read_text(
+                    encoding="utf-8"
+                )
+            )
             source_integrity = self._verify_market_sources(
                 paths["market_source_manifest"]
             )
+            historical_market_hash = manifest_payload.get("market_data_hash")
             current_market_hash = (
-                metadata.get("market_data_hash")
-                if source_integrity["source_snapshot_unchanged"]
-                else None
+                historical_market_hash
+                if static_contract_mode
+                else (
+                    metadata.get("market_data_hash")
+                    if source_integrity["source_snapshot_unchanged"]
+                    else None
+                )
             )
             frozen = validate_frozen_contract_manifest(
                 paths["executable_contract_manifest"],
@@ -1209,24 +1416,67 @@ class ResearchPreflight:
                 baseline_oof_path=paths["baseline_oof"],
                 current_market_data_hash=current_market_hash,
             )
+            replay = None
+            if static_contract_mode:
+                try:
+                    replay = build_evaluator_from_metadata(
+                        metadata,
+                        allow_legacy_best_effort=False,
+                    )
+                except (OSError, ValueError) as exc:
+                    replay_error = f"{type(exc).__name__}:{exc}"
         except (OSError, ValueError, pd.errors.ParserError) as exc:
-            return self._blocked_contract(
+            blocked = self._blocked_contract(
                 "executable_contract_ready",
-                [f"executable_contract_read_failed:{type(exc).__name__}"],
+                [
+                    "executable_contract_read_failed:"
+                    f"{type(exc).__name__}:{exc}"
+                ],
             )
+            blocked["exception_type"] = type(exc).__name__
+            blocked["exception_message"] = str(exc)
+            return blocked
 
-        ready = bool(
-            frozen["frozen_outcomes_contract_valid"]
-            and source_integrity["source_snapshot_unchanged"]
+        stored_contract_replayable = (
+            bool(replay.report.get("stored_contract_replayable"))
+            if replay is not None
+            else (False if static_contract_mode else None)
+        )
+        declared_historical_market_hash_match = bool(
+            historical_market_hash
+            and historical_market_hash == metadata.get("market_data_hash")
         )
         blockers = []
         if not frozen["frozen_outcomes_contract_valid"]:
             blockers.extend(frozen["validation_errors"])
-        if not source_integrity["source_snapshot_unchanged"]:
+        if static_contract_mode and not stored_contract_replayable:
+            blockers.append("stored_contract_not_replayable")
+        if replay_error is not None:
+            blockers.append(f"stored_contract_replay_unreadable:{replay_error}")
+        if static_contract_mode and not declared_historical_market_hash_match:
+            blockers.append("declared_historical_market_data_hash_mismatch")
+        if (
+            not static_contract_mode
+            and not source_integrity["source_snapshot_unchanged"]
+        ):
             blockers.append("market_source_snapshot_changed")
         manifest = dict(frozen.get("manifest") or {})
+        warnings = []
+        if (
+            static_contract_mode
+            and not source_integrity["source_snapshot_unchanged"]
+        ):
+            warnings.append(
+                "historical_source_bytes_drift_expected_for_mutable_canonical_cache"
+            )
+        ready = bool(not blockers)
         return {
             "executable_contract_ready": ready,
+            "contract_validation_mode": (
+                "frozen_static_integrity"
+                if static_contract_mode
+                else "frozen_source_snapshot"
+            ),
             "frozen_outcomes_contract_valid": bool(
                 frozen["frozen_outcomes_contract_valid"]
             ),
@@ -1236,7 +1486,19 @@ class ResearchPreflight:
             "baseline_oof_hash_match": bool(
                 frozen["baseline_oof_hash_match"]
             ),
+            "market_source_manifest_hash_match": bool(
+                frozen["market_source_manifest_hash_match"]
+            ),
             "market_data_hash_match": bool(frozen["market_data_hash_match"]),
+            "historical_market_data_hash": historical_market_hash,
+            "historical_market_data_hash_declared_match": (
+                declared_historical_market_hash_match
+            ),
+            "stored_contract_replayable": stored_contract_replayable,
+            "stored_contract_replay_error": replay_error,
+            "current_mutable_cache_matches_historical_snapshot": bool(
+                source_integrity["source_snapshot_unchanged"]
+            ),
             "tradability_rule_version_match": bool(
                 frozen["tradability_rule_version_match"]
             ),
@@ -1251,7 +1513,7 @@ class ResearchPreflight:
             "market_source_integrity": source_integrity,
             "validation_errors": frozen["validation_errors"],
             "blocking_reasons": sorted(set(blockers)),
-            "warnings": [],
+            "warnings": warnings,
         }
 
     def _verify_market_sources(self, manifest_path: Path) -> dict[str, Any]:
@@ -1391,6 +1653,21 @@ class ResearchPreflight:
             paths["gate_failure_output"] = self._resolve(
                 self.config.opportunity_gate_failure_output
             )
+        if self.config.workflow == POST_JULY_INDEPENDENT_REFRESH_WORKFLOW:
+            paths.update({
+                "post_july_working_dataset": self._resolve(
+                    self.config.post_july_working_dataset
+                ),
+                "post_july_working_dataset_metadata": self._resolve(
+                    str(self.config.post_july_working_dataset) + ".meta.json"
+                ),
+                "post_july_frozen_dataset": self._resolve(
+                    self.config.post_july_frozen_dataset
+                ),
+                "post_july_output_dir": self._resolve(
+                    self.config.post_july_output_dir
+                ),
+            })
         return paths
 
     def _resolve(self, path: str | Path) -> Path:

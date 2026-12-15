@@ -4,9 +4,9 @@
 | --- | --- |
 | Last updated | 2026-08-03 |
 | Data as of | 2026-07-31 |
-| Current research stage | Opportunity Gate v1 research line closed; waiting for future independent data |
-| Current blocker | Opportunity Gate v1 is rejected on pre-July and 2026 Q2 safety; no new mature post-2026-07-31 independent 5D cohort |
-| Next executable step | Wait for future independent data before any new state-trigger transportability research |
+| Current research stage | Post-July independent Baseline refresh is ready for Preflight |
+| Current blocker | The versioned extension must first prove frozen overlap parity; an early checkpoint cannot make a formal stability decision until ten mature 5D dates exist |
+| Next executable step | Run the read-only Post-July Independent Refresh Preflight, then one versioned extension only if it passes |
 
 ## Data And Baseline
 
@@ -160,6 +160,17 @@ parameters, acceptance thresholds, executable policy, or frozen contract. Do not
 retry Rolling126, ExpHalfLife63, Regime-Interaction v1, or the rejected HGB Full.
 Do not train or design a second nonlinear model from July diagnostics. Do not write
 Model Registry, live Shadow, recommendations, or production state.
+
+## Post-July Independent Refresh
+
+The validated Daily Ops working Dataset now provides post-2026-07-31 feature
+coverage for an isolated research extension. The extension is not a new model or
+an OOF rebuild: it preserves the frozen historical OOF by keyed reference and
+fits the same Baseline contract only for later prediction dates. Its Dataset
+manifest records the feature-data end separately from the cache-derived future
+label observation cutoff. With fewer than ten fully mature post-July 5D dates,
+the only permitted result is `early_independent_checkpoint`; no stability,
+Gate, Shadow, Registry, recommendation, or Production decision is allowed.
 
 ## Immediate Research TODO
 

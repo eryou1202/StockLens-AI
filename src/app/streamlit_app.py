@@ -31,6 +31,8 @@ from src.recommendation.candidate_pool import CandidatePoolEditor
 from src.recommendation.recommendation_explainer import ACTION_LABELS, RecommendationExplainer
 from src.recommendation.recommendation_schema import Recommendation, RecommendationAction
 from src.scan.a_share_coarse_scanner import AShareCoarseScanner
+from src.ml.shadow_data_quality import quality_dashboard_state, read_quality_ledger
+from src.ml.shadow_daily_ops import shadow_frontend_status
 from src.tracking.recommendation_tracker import RecommendationTracker
 from src.tracking.tracking_schema import ManualVerdict
 
@@ -47,11 +49,16 @@ div[data-testid="stMetric"] {background:#f5f7fa;border:1px solid #e6e9ef;padding
 SETTINGS = load_settings(PROJECT_ROOT / "config" / "config.yaml")
 AI_FILE = PROJECT_ROOT / "data" / "ai_candidates.json"
 ML_SHADOW_FILE = PROJECT_ROOT / "data" / "ml" / "shadow_mode" / "ml_shadow_latest.csv"
+ML_SHADOW_HISTORY_FILE = PROJECT_ROOT / "data" / "ml" / "shadow_mode" / "ml_shadow_history.csv"
 ML_SHADOW_OUTCOME_SUMMARY_FILE = (
     PROJECT_ROOT / "data" / "ml" / "shadow_mode" / "ml_shadow_outcome_summary.json"
 )
 ML_SHADOW_OUTCOMES_FILE = (
     PROJECT_ROOT / "data" / "ml" / "shadow_mode" / "ml_shadow_outcomes.csv"
+)
+ML_SHADOW_DATA_QUALITY_LEDGER_FILE = (
+    PROJECT_ROOT / "data" / "ml" / "shadow_mode"
+    / "ml_shadow_data_quality_ledger.csv"
 )
 TRACKING_REPORT_DIR = PROJECT_ROOT / "data" / "tracking"
 TRACKING_REPORT_SUMMARY_FILE = TRACKING_REPORT_DIR / "recommendation_tracking_summary.json"
@@ -349,10 +356,62 @@ def _shadow_outcome_detail_frame(frame: pd.DataFrame) -> pd.DataFrame:
     return display
 
 
+def _show_shadow_data_quality_section() -> None:
+    st.markdown("#### Shadow Data Quality")
+    st.caption(
+        "Research-only quality control; original operational batches are preserved."
+    )
+    if not ML_SHADOW_DATA_QUALITY_LEDGER_FILE.exists():
+        st.info(
+            "尚无明确质量排除记录；未审计批次默认保留研究评价资格。"
+        )
+        return
+    try:
+        state = quality_dashboard_state(
+            read_quality_ledger(ML_SHADOW_DATA_QUALITY_LEDGER_FILE)
+        )
+    except Exception as exc:
+        st.error(f"读取 Shadow Data Quality Ledger 失败：{type(exc).__name__}: {exc}")
+        return
+    metrics = st.columns(3)
+    metrics[0].metric("Audited batches", state["audited_batch_count"])
+    metrics[1].metric(
+        "Evaluation eligible",
+        state["evaluation_eligible_batch_count"],
+    )
+    metrics[2].metric(
+        "Evaluation excluded",
+        state["evaluation_excluded_batch_count"],
+    )
+    exclusions = state["recent_exclusions"]
+    if exclusions:
+        st.warning(
+            "存在 historical feature drift 导致 material ranking impact 的批次；"
+            "这些批次已从研究评价统计排除，原始 batch 仍完整保留。"
+        )
+    recent = pd.DataFrame(state["recent_audits"])
+    if not recent.empty:
+        display = recent.reindex(columns=[
+            "as_of_date",
+            "impact_status",
+            "evaluation_status",
+            "evaluation_exclusion_reason",
+            "manifest_id",
+            "shadow_batch_id",
+        ]).rename(columns={
+            "as_of_date": "date",
+            "impact_status": "impact",
+            "evaluation_exclusion_reason": "reason",
+        })
+        st.dataframe(display, use_container_width=True, hide_index=True)
+    st.caption(f"只读质量台账：{ML_SHADOW_DATA_QUALITY_LEDGER_FILE}")
+
+
 def _show_ml_shadow_outcome_section() -> None:
     st.markdown("---")
     with st.expander("ML 影子表现追踪", expanded=True):
         st.error("Research-only：ML 影子表现仅用于研究复盘，不参与正式推荐，不构成买入建议。")
+        _show_shadow_data_quality_section()
 
         if not ML_SHADOW_OUTCOME_SUMMARY_FILE.exists() or not ML_SHADOW_OUTCOMES_FILE.exists():
             st.info("尚未生成 ML 影子表现，请先运行 scripts.update_ml_shadow_outcomes。")
@@ -535,6 +594,43 @@ def _show_ml_shadow_outcome_section() -> None:
         st.caption(
             f"只读数据源：{ML_SHADOW_OUTCOME_SUMMARY_FILE}；{ML_SHADOW_OUTCOMES_FILE}"
         )
+
+
+def _show_ml_shadow_operations_status() -> None:
+    """Keep live/latest, history, and horizon maturity visibly separate."""
+    latest = (
+        pd.read_csv(ML_SHADOW_FILE, encoding="utf-8-sig")
+        if ML_SHADOW_FILE.exists() else pd.DataFrame()
+    )
+    history = (
+        pd.read_csv(ML_SHADOW_HISTORY_FILE, encoding="utf-8-sig")
+        if ML_SHADOW_HISTORY_FILE.exists() else pd.DataFrame()
+    )
+    summary = (
+        json.loads(ML_SHADOW_OUTCOME_SUMMARY_FILE.read_text(encoding="utf-8"))
+        if ML_SHADOW_OUTCOME_SUMMARY_FILE.exists() else {}
+    )
+    status = shadow_frontend_status(latest, history, summary)
+    st.caption("Research-only Shadow operations status; pending outcomes are not losses or failures.")
+    metrics = st.columns(3)
+    metrics[0].metric("latest signal date", status["latest_signal_date"] or "-")
+    metrics[1].metric("history max date", status["history_max_date"] or "-")
+    metrics[2].metric("pending 5D", status["pending_count_by_horizon"]["5"])
+    maturity = st.columns(4)
+    for column, horizon in zip(maturity, OUTCOME_HORIZONS):
+        column.metric(
+            f"latest completed {horizon}D",
+            status["latest_completed_date_by_horizon"][str(horizon)] or "pending",
+        )
+    st.caption("Dataset label maturity")
+    label_maturity = st.columns(4)
+    for column, horizon in zip(label_maturity, OUTCOME_HORIZONS):
+        column.metric(
+            f"dataset {horizon}D frontier",
+            status["dataset_label_frontier_by_horizon"].get(str(horizon)) or "pending",
+        )
+    if status["warnings"]:
+        st.warning("Shadow state requires reconciliation: " + ", ".join(status["warnings"]))
 
 
 def _tracking_rows(items) -> list[dict]:
@@ -1081,6 +1177,10 @@ with tab_scan:
 with tab_ml_shadow:
     st.subheader("ML 影子榜单")
     st.error("Research-only：ML 影子榜单仅用于研究观察，不参与正式推荐，不构成买入建议。")
+    try:
+        _show_ml_shadow_operations_status()
+    except Exception as exc:
+        st.warning(f"ML Shadow operations status is unavailable: {type(exc).__name__}: {exc}")
     if not ML_SHADOW_FILE.exists():
         st.info("尚未生成 ML 影子榜单，请先运行 scripts.generate_ml_shadow_signals。")
     else:

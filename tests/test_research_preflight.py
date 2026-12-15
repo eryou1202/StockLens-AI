@@ -13,6 +13,10 @@ from scripts.run_research_preflight import build_parser
 from src.ml.executable_outcome_reconciliation import (
     build_frozen_contract_manifest,
 )
+from src.ml.post_july_independent_refresh import (
+    PostJulyIndependentRefresh,
+    PostJulyIndependentRefreshError,
+)
 from src.ml.shadow_manifest import (
     atomic_write_csv,
     atomic_write_json,
@@ -20,6 +24,7 @@ from src.ml.shadow_manifest import (
 )
 from src.research.research_preflight import (
     BASELINE_FAILURE_OPPORTUNITY_DIAGNOSTIC_WORKFLOW,
+    POST_JULY_INDEPENDENT_REFRESH_WORKFLOW,
     ResearchPreflight,
     ResearchPreflightConfig,
     training_memory_command,
@@ -115,10 +120,34 @@ class ResearchPreflightTests(unittest.TestCase):
         atomic_write_csv(outcomes_path, outcomes)
         executable_metadata = {
             "evaluation_version": "executable_evaluation_v1",
+            "mode": "full",
+            "entry_price": "open",
+            "prediction_timing": "after_close",
+            "provider": "baostock",
+            "frequency": "1d",
+            "adjustment": "qfq",
+            "authoritative_research_execution_tier": "validated_rule",
             "reader_contract_version": "market_cache_reader_contract_v1",
             "tradability_rule_version": "a_share_price_limit_rules_v1",
+            "limit_detection_mode": "validated_point_in_time_rule",
             "market_data_hash": "market-hash",
-            "cost_config": {"cost_model_version": "test"},
+            "primary_portfolio_policy": "no_replacement_cash",
+            "market_source_selection_contract": {
+                "version": "local_market_coverage_v1",
+                "source_roots": [str(market)],
+            },
+            "cost_config": {
+                "buy_commission_rate": 0.001,
+                "sell_commission_rate": 0.001,
+                "minimum_commission": None,
+                "stamp_duty_rate": 0.0,
+                "slippage_rate": 0.002,
+                "transfer_fee_rate": 0.0,
+                "round_lot_size": 100,
+                "cost_model_version": "unified_round_trip_rate_v1",
+                "minimum_commission_not_modeled": True,
+                "position_sizing_not_modeled": True,
+            },
         }
         atomic_write_json(executable_metadata_path, executable_metadata)
         atomic_write_json(audit_path, {"network_access_used": False})
@@ -146,6 +175,21 @@ class ResearchPreflightTests(unittest.TestCase):
             "source": source,
             "sidecar": sidecar,
         }
+
+    def _post_july_service(self) -> ResearchPreflight:
+        return ResearchPreflight(ResearchPreflightConfig(
+            workflow=POST_JULY_INDEPENDENT_REFRESH_WORKFLOW,
+            project_root=self.root,
+            dataset="dataset.csv",
+            baseline_oof="baseline_oof.csv",
+            baseline_metadata="baseline_metadata.json",
+            baseline_summary="baseline_summary.json",
+            executable_outcomes="contract/executable_symbol_outcomes.csv",
+            executable_metadata="contract/executable_evaluation_metadata.json",
+            executable_audit="contract/executable_data_audit.json",
+            executable_contract_manifest="contract/executable_contract_manifest.json",
+            market_source_manifest="contract/executable_market_source_manifest.csv",
+        ))
 
     def test_01_preflight_cli_parser(self) -> None:
         args = build_parser().parse_args([
@@ -295,6 +339,110 @@ class ResearchPreflightTests(unittest.TestCase):
         self.assertFalse(result["sklearn_available"])
         self.assertNotIn(
             "missing_python_package:sklearn", result["blocking_reasons"]
+        )
+
+    def test_11_post_july_static_contract_allows_mutable_source_bytes(self) -> None:
+        self.paths["source"].write_text(
+            "date,close\n2026-07-31,10.0\n2026-08-14,10.2\n",
+            encoding="utf-8",
+        )
+        result = self._post_july_service().check_executable_contract(
+            self._post_july_service()._paths()
+        )
+        self.assertTrue(result["executable_contract_ready"])
+        self.assertEqual(
+            result["contract_validation_mode"], "frozen_static_integrity"
+        )
+        self.assertTrue(result["stored_contract_replayable"])
+        self.assertTrue(result["market_data_hash_match"])
+        self.assertFalse(
+            result["current_mutable_cache_matches_historical_snapshot"]
+        )
+        self.assertIn(
+            "historical_source_bytes_drift_expected_for_mutable_canonical_cache",
+            result["warnings"],
+        )
+
+    def test_12_post_july_modified_frozen_outcomes_still_blocks(self) -> None:
+        self.paths["outcomes"].write_text("changed", encoding="utf-8")
+        service = self._post_july_service()
+        result = service.check_executable_contract(service._paths())
+        self.assertFalse(result["executable_contract_ready"])
+        self.assertFalse(result["outcomes_hash_match"])
+
+    def test_13_post_july_modified_frozen_metadata_still_blocks(self) -> None:
+        metadata = json.loads(
+            self.paths["executable_metadata"].read_text(encoding="utf-8")
+        )
+        metadata["mode"] = "changed"
+        atomic_write_json(self.paths["executable_metadata"], metadata)
+        service = self._post_july_service()
+        result = service.check_executable_contract(service._paths())
+        self.assertFalse(result["executable_contract_ready"])
+        self.assertFalse(result["metadata_hash_match"])
+
+    def test_14_post_july_modified_source_manifest_still_blocks(self) -> None:
+        source_manifest = pd.read_csv(self.paths["source_manifest"])
+        source_manifest.loc[0, "source_file_sha256"] = "0" * 64
+        atomic_write_csv(self.paths["source_manifest"], source_manifest)
+        service = self._post_july_service()
+        result = service.check_executable_contract(service._paths())
+        self.assertFalse(result["executable_contract_ready"])
+        self.assertFalse(result["market_source_manifest_hash_match"])
+
+    def test_15_legacy_workflow_keeps_source_snapshot_requirement(self) -> None:
+        self.paths["source"].write_text(
+            "date,close\n2026-07-31,10.0\n2026-08-14,10.2\n",
+            encoding="utf-8",
+        )
+        result = self.service.check_executable_contract(self.service._paths())
+        self.assertFalse(result["executable_contract_ready"])
+        self.assertIn("market_source_snapshot_changed", result["blocking_reasons"])
+
+    def test_16_post_july_cache_contract_error_includes_message(self) -> None:
+        service = self._post_july_service()
+        paths = service._paths()
+        paths.update({
+            "post_july_working_dataset": self.paths["dataset"],
+            "post_july_working_dataset_metadata": self.root / "working.meta.json",
+            "post_july_frozen_dataset": self.paths["dataset"],
+            "post_july_output_dir": self.root / "post-output",
+        })
+        atomic_write_json(paths["post_july_working_dataset_metadata"], {})
+        with (
+            patch.object(
+                PostJulyIndependentRefresh,
+                "_validate_frozen_contract",
+                return_value={},
+            ),
+            patch.object(
+                PostJulyIndependentRefresh,
+                "_validate_archived_research_boundaries",
+                return_value={},
+            ),
+            patch.object(
+                PostJulyIndependentRefresh,
+                "_protected_paths",
+                side_effect=lambda values: list(values.values()),
+            ),
+            patch.object(
+                PostJulyIndependentRefresh,
+                "_snapshot_contract",
+                side_effect=PostJulyIndependentRefreshError(
+                    "canonical cache reader contract invalid"
+                ),
+            ),
+        ):
+            result = service.check_post_july_independent_refresh_contract(paths)
+        self.assertFalse(result["workflow_contract_ready"])
+        self.assertEqual(result["exception_type"], "PostJulyIndependentRefreshError")
+        self.assertEqual(
+            result["exception_message"], "canonical cache reader contract invalid"
+        )
+        self.assertIn(
+            "post_july_contract_read_or_validation_failed:"
+            "PostJulyIndependentRefreshError:canonical cache reader contract invalid",
+            result["blocking_reasons"],
         )
 
 
