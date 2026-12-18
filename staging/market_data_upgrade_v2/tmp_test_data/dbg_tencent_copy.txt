@@ -1,0 +1,2 @@
+﻿rows 0 warnings ("NameError: name '_is_index' is not defined",) meta {'requested': 1, 'chunks': 1, 'stale_dropped': 0}
+

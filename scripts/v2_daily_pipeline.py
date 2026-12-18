@@ -25,7 +25,7 @@ def log(n, message):
 
 def last_close():
     local = datetime.now()
-    d = local.date() - timedelta(days=int(local.hour < 18))
+    d = local.date() - timedelta(days=int((local.hour, local.minute) < (15, 15)))
     while d.weekday() >= 5:
         d -= timedelta(days=1)
     return d.isoformat()
@@ -98,23 +98,35 @@ def run(root=ROOT):
     report = json.loads((root / REPORT).with_suffix(".json").read_text(encoding="utf-8"))
     end = last_close()
     log(5, "核对最新已收盘行情")
+    import time
+    started = time.monotonic()
     with exclusive_writer():
         fresh = root / "meta/basic_refresh.json"
         ready = fresh.exists() and json.loads(fresh.read_text(encoding="utf-8"))["date"] >= end
         stats = sync(end, start_date=report["end"], root=root, skip_basic_refresh=ready,
-                     timeout=25, workers=6)
+                     timeout=25)
+    print(f"sync {time.monotonic()-started:.2f}s {stats}", flush=True)
     log(35, "计算市场宽度、趋势与波动")
     p = load(end, root)
     day = p.days[-1]
     if day < report["end"] or p.close.iloc[-1].count() < .9 * p.close.tail(5).count(axis=1).median():
         raise ValueError("最新行情覆盖不足，保留旧数据包")
-    weather = evaluate(p, health_window(root, report, p))
+    from src.v2.alpha_engine.evolution import run as evolution
+    from src.v2.market_weather.plans import candidates, plans
+    from src.v2.ai_briefing.coach import memo
+    if (not evolution.REPORT.exists() or evolution.read(evolution.REPORT)["end"] != day
+            or not evolution.LIVE.exists() or evolution.read(evolution.LIVE)["date"] != day):
+        evolution.run(day)
+    research = evolution.read(evolution.REPORT)
+    health = dict(research["health"]["20"],through=day)
+    weather = evaluate(p, health)
+    if weather["model_health_badge"]=="WARNING":
+        weather.update(max_position_pct=0,headline="模型近期偏弱，暂停新增股票仓位")
     publish(root, weather)
-    log(50, "使用冻结模型生成盘后评分")
-    scores = infer(day, root)
+    log(50, "读取最新已晋级模型的候选评分")
+    scores = evolution.read(evolution.LIVE)
     reg = Registry(root)
-    selected = [x for x in scores["candidates"] if not reg.skipped(x["symbol"])
-                and reg.rows.get(x["symbol"], {}).get("status") == "active"][:5]
+    selected,main,reserve = candidates(scores,weather,reg)
     holdings, _ = journal(root)
     symbols = sorted({r["symbol"] for r in holdings + selected})
     quotes = snapshots(p, reg, symbols)
@@ -126,6 +138,9 @@ def run(root=ROOT):
     alerts = [status(r, quotes.get(r["symbol"]), p.days, date.today().isoformat()) for r in holdings]
     bundle = dict(date=day, updated_at=now(), weather=weather, cards=cards, quotes=quotes,
                   sessions=list(p.days), holdings=alerts, briefings=notes, sync=stats, model=scores["model"])
+    a,b = plans(weather,quotes,main,reserve)
+    bundle.update(plan_a=a,plan_b=b,deepseek_briefing=memo(weather,a,b,alerts),
+                  eligible=scores["eligible"],role=scores["role"])
     save_json(root / "app_state/daily_bundle.json", bundle)
     log(100, f"{day} 完成 · {len(cards)} 只精选 · {len(alerts)} 笔持仓")
 

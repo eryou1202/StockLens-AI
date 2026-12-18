@@ -1,0 +1,10 @@
+﻿python.exe : CBS {'600519.SH': [('2026-12-16', 100.0)]}
+所在位置 行:445 字符: 91
++ ... dbg14.txt"; & "D:\StockLens AI\StockLens AI\.venv\Scripts\python.exe" ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (CBS {'600519.SH...2-16', 100.0)]} 
+   :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+ROW0 600519.SH 2026-12-17 PREV 100.0 PRE 100.0 DEV 0.0
+ISINDEX False

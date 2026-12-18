@@ -1,0 +1,77 @@
+﻿def merge_and_detect_ex_dividend(
+    incoming: pd.DataFrame,
+    local: pd.DataFrame,
+    *,
+    threshold: float = 0.005,
+) -> tuple[pd.DataFrame, list[dict[str, Any]], pd.DataFrame]:
+    """Split incoming bars into clean rows and ex-dividend candidates.
+
+    A candidate is a stock whose incoming pre_close deviates from the local
+    previous close by more than ``threshold`` (relative). The candidate row is
+    excluded from the returned clean frame, never written with qfq mismatch.
+    """
+    if incoming.empty:
+        return incoming.copy(), [], pd.DataFrame(columns=list(SCHEMA_COLUMNS))
+    candidates: list[dict[str, Any]] = []
+    clean_rows: list[pd.DataFrame] = []
+    if local is None or local.empty:
+        return incoming.copy(), candidates, pd.DataFrame(columns=list(SCHEMA_COLUMNS))
+
+    loc = local.copy()
+    loc["date"] = loc["date"].astype(str)
+    loc = loc.sort_values(["symbol", "date"])
+    # Baseline close basis per symbol: the latest local close before the
+    # incoming trade date (or the absolute latest close if no earlier row).
+    closes_by_symbol: dict[str, list[tuple[str, float]]] = {}
+    for sym, grp in loc.groupby("symbol"):
+        pairs = []
+        for d, c in zip(grp["date"].astype(str), grp["close"]):
+            try:
+                value = float(c)
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(value) and value > 0:
+                pairs.append((d, value))
+        closes_by_symbol[str(sym)] = pairs
+
+    def _baseline_close(symbol_key: str, incoming_day: str) -> float | None:
+        pairs = closes_by_symbol.get(symbol_key)
+        if not pairs:
+            return None
+        earlier = [value for d, value in pairs if d < incoming_day]
+        if earlier:
+            return earlier[-1]
+        # If an identical trade date already exists locally, use that prior
+        # session's predecessor; otherwise fall back to the latest local close.
+        same_day = [i for i, (d, _) in enumerate(pairs) if d == incoming_day]
+        if same_day and same_day[0] > 0:
+            return pairs[same_day[0] - 1][1]
+        return pairs[-1][1]
+
+    keep_mask = pd.Series(True, index=incoming.index)
+    for idx, row in incoming.iterrows():
+        sym = str(row["symbol"])
+        day = str(row["date"])
+        if is_index_symbol(sym):
+            continue
+        pre_raw = row.get("pre_close", math.nan)
+        prev = _baseline_close(sym, day)
+        if prev is None:
+            continue
+        if pre_raw is None:
+            continue
+        pre = float(pre_raw)
+        if not math.isfinite(pre) or pre <= 0:
+            continue
+        dev = abs(pre - float(prev)) / float(prev)
+        if dev > threshold:
+            candidates.append({
+                "symbol": sym, "date": day, "local_prev_close": float(prev),
+                "incoming_pre_close": pre, "deviation": dev,
+                "flag": "ex_dividend_detected",
+            })
+            keep_mask.at[idx] = False
+    clean = incoming.loc[keep_mask].copy()
+    excluded = incoming.loc[~keep_mask].copy()
+    return clean, candidates, excluded
+

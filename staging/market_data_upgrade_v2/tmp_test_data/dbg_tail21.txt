@@ -1,0 +1,23 @@
+﻿python.exe : STATS {'requested': 2, 'received': 2, 'written': 1, 'skipped_exist
+ing': 0, 'ex_dividend_detected': ['600519.SH'], 'ex_dividend_retried': ['600519
+.SH'], 'ex_dividend_unresolved': [], 'suspended_written': 0, 'index_rows': 0, '
+stock_rows': 1, 'provider': 'fake', 'elapsed_ms': 27.094000000943197, 'fallback
+_used': False, 'warnings': []}
+所在位置 行:445 字符: 91
++ ... dbg21.txt"; & "D:\StockLens AI\StockLens AI\.venv\Scripts\python.exe" ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (STATS {'request...'warnings': []} 
+   :String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+STORE [{'date': '2026-12-16', 'symbol': '600519.SH', 'open': 10.0, 'high': 10.5
+, 'low': 9.8, 'close': 100.0, 'pre_close': 99.5, 'volume': 1000.0, 'amount': 10
+000.0, 'pct_chg': 1.01, 'turn': 0.5, 'pe_ttm': 12.0, 'pb_mrq': 1.2, 'is_st': Fa
+lse, 'is_suspended': False, 'adj_factor': 1.0}, {'date': '2026-12-17', 'symbol'
+: '000001.SZ', 'open': 10.0, 'high': 10.1, 'low': 9.9, 'close': 10.0, 'pre_clos
+e': 10.0, 'volume': 1000.0, 'amount': 10000.0, 'pct_chg': 1.01, 'turn': 0.5, 'p
+e_ttm': 12.0, 'pb_mrq': 1.2, 'is_st': False, 'is_suspended': False, 'adj_factor
+': 1.0}, {'date': '2026-12-17', 'symbol': '600519.SH', 'open': 10.0, 'high': 10
+.5, 'low': 9.8, 'close': 10.0, 'pre_close': 10.0, 'volume': 1000.0, 'amount': 1
+0000.0, 'pct_chg': 1.01, 'turn': 0.5, 'pe_ttm': 12.0, 'pb_mrq': 1.2, 'is_st': F
+alse, 'is_suspended': False, 'adj_factor': 1.0}]

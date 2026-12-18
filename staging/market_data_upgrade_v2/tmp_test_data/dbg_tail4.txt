@@ -1,0 +1,8 @@
+﻿LOCAL [{'date': '2026-12-16', 'symbol': '600519.SH', 'open': 10.0, 'high': 10.5, 'low': 9.8, 'close': 100.0, 'pre_close': 99.0, 'volume': 1000.0, 'amount': 10000.0, 'pct_chg': 1.01, 'turn': 0.5, 'pe_ttm': 12.0, 'pb_mrq': 1.2, 'is_st': False, 'is_suspended': False, 'adj_factor': 1.0}]
+INCOMING [{'date': '2026-12-17', 'symbol': '600519.SH', 'open': 10.0, 'high': 10.2, 'low': 9.9, 'close': 10.1, 'pre_close': 100.0, 'volume': 1000.0, 'amount': 10000.0, 'pct_chg': 1.01, 'turn': 0.5, 'pe_ttm': 12.0, 'pb_mrq': 1.2, 'is_st': False, 'is_suspended': False, 'adj_factor': 1.0}]
+RESULT (         date     symbol  open  high  ...  pb_mrq  is_st  is_suspended  adj_factor
+0  2026-12-17  600519.SH  10.0  10.2  ...     1.2  False         False         1.0
+
+[1 rows x 16 columns], [], Empty DataFrame
+Columns: [date, symbol, open, high, low, close, pre_close, volume, amount, pct_chg, turn, pe_ttm, pb_mrq, is_st, is_suspended, adj_factor]
+Index: [])

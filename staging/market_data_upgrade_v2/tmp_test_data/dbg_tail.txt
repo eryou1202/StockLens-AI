@@ -1,0 +1,21 @@
+﻿python.exe : Traceback (most recent call last):
+所在位置 行:445 字符: 89
++ ... a\dbg.txt"; & "D:\StockLens AI\StockLens AI\.venv\Scripts\python.exe" ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Traceback (most recent call last) 
+   ::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  File "<string>", line 1, in <module>
+    import sys; sys.path.insert(0,'staging/market_data_upgrade_v2'); from provi
+ders.normalizer import normalize_daily_frame, merge_and_detect_ex_dividend; fro
+m tests.test_market_data_upgrade_v2 import _bar; local=normalize_daily_frame([_
+bar(date='2026-12-16', close=100.0, pre_close=99.0)], source='local'); incoming
+=normalize_daily_frame([_bar(symbol='600519.SH', date='2026-12-17', open=10.0, 
+high=10.2, low=9.9, close=10.1, pre_close=100.0)], source='incoming'); print(lo
+cal); print(incoming); print(merge_and_detect_ex_dividend(incoming, local, thre
+shold=0.005))
+                                                                               
+                                                                            ^^^
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'tests.test_market_data_upgrade_v2'

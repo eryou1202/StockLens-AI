@@ -41,7 +41,7 @@ def main(argv=None):
     online.add_argument("--basic-retries", type=int, default=1)
     online.add_argument("--skip-basic-refresh", action="store_true")
     online.add_argument("--retry-only", action="store_true", help="request only failed symbols")
-    online.add_argument("--workers", type=int, default=4)
+    online.add_argument("--workers", type=int, default=1, help="BaoStock is always single-worker")
     online.add_argument("--retry-isolated", action="store_true", dest="retry",
                         help="retry quarantined symbols, never delisted ones")
     for command in (old, online):

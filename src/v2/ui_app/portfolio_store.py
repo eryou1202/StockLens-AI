@@ -99,7 +99,7 @@ def journal(root=ROOT):
     with database(root) as db:
         lots = db.execute("""SELECT l.*,l.qty-coalesce(sum(s.qty),0) AS remaining
             FROM lots l LEFT JOIN sales s ON l.id=s.lot GROUP BY l.id HAVING remaining>0""").fetchall()
-        sales = db.execute("""SELECT s.*,l.symbol,l.name,l.entered,l.price AS cost,
+        sales = db.execute("""SELECT s.*,l.symbol,l.name,l.entered,l.stop,l.target,l.price AS cost,
             (s.price-l.price)*s.qty AS pnl FROM sales s JOIN lots l ON l.id=s.lot
             ORDER BY s.sold DESC,s.id DESC""").fetchall()
     return [dict(r) for r in lots], [dict(r) for r in sales]
@@ -120,4 +120,40 @@ def status(lot, quote, sessions, today):
         color, text = "GREEN", "继续持有，观察风险线"
     return dict(**lot, color=color, action=text, days=age, current=price, pnl=pnl,
                 value=price*lot["remaining"], unlocked=unlocked(lot["entered"], today))
+
+
+from ..data_hub.providers.realtime import RealtimeQuoteService
+
+quotes_service = RealtimeQuoteService(ttl=20)
+
+
+def presentation(symbols, day):
+    """Volatile view only. Never feed these fields to Store or the model."""
+    try:
+        data = quotes_service.get(list(symbols))
+    except Exception:
+        data = {}
+    out = {}
+    for symbol in symbols:
+        q = data.get(symbol)
+        live = q and q.is_realtime and not q.is_stale and q.latest_price and q.latest_price>0
+        out[symbol] = dict(quote_mode="realtime" if live else "close",
+                           quote_time=q.quote_time if live else day,
+                           realtime_price=q.latest_price if live else None,
+                           realtime_change=q.pct_chg/100 if live and q.pct_chg is not None else None)
+    return out
+
+
+def mark(quote, fields):
+    if fields.get("realtime_price"):
+        return dict(quote or {}, close=fields["realtime_price"], stale=False)
+    return quote
+
+
+def display_mode(fields):
+    if fields.get("realtime_price"):
+        change = fields["realtime_change"]
+        suffix = f"{change:+.2%}" if change is not None else ""
+        return f"实时报价 ¥{fields['realtime_price']:.2f}  {suffix}  ·  {fields['quote_time']}"
+    return "收盘快照 · " + str(fields.get("quote_time", ""))
 

@@ -1,0 +1,103 @@
+{
+  "contract": "3.0.0",
+  "run_id": "20261218_193850_886465",
+  "dataset": "pilot",
+  "as_of": "2024-12-31",
+  "research_only": true,
+  "warnings": [
+    "无交易所限价表时按原价、除权参考价和分段规则估算限价，缺行情不成交。",
+    "历史 ST 未知日主场采用宽松口径，另做未知拒买压力。缺行业时不宣称行业中性。",
+    "无独立到账日时按除权日记现金。未决退市主场锁定，压力组零回收。",
+    "早期历史不足采用规则冷启动，不能替代多年训练成绩。F 卷未启用，20/60 日只存前瞻校验摘要。",
+    "未达到正式训练年限。小样满 20 个成熟信号日后演练长模型，注意力沿用先验。"
+  ],
+  "full_status": "isolated",
+  "last_bar": "2024-12-31",
+  "sources": [
+    {
+      "source": "tencent",
+      "status": "ok",
+      "attempted": 125,
+      "successful": 125,
+      "circuits": 0,
+      "rate": 1.508
+    },
+    {
+      "source": "sohu",
+      "status": "ok",
+      "attempted": 120,
+      "successful": 120,
+      "circuits": 0,
+      "rate": 2.066
+    },
+    {
+      "source": "eastmoney",
+      "status": "tripped",
+      "attempted": 3,
+      "successful": 2,
+      "circuits": 1,
+      "rate": 1.063
+    },
+    {
+      "source": "sina",
+      "status": "partial",
+      "attempted": 12,
+      "successful": 11,
+      "circuits": 0,
+      "rate": 1.713
+    },
+    {
+      "source": "tdx",
+      "status": "tripped",
+      "attempted": 2,
+      "successful": 0,
+      "circuits": 1,
+      "rate": 0.0
+    },
+    {
+      "source": "xdxr",
+      "status": "ok",
+      "attempted": 120,
+      "successful": 120,
+      "circuits": 0,
+      "rate": 2.131
+    },
+    {
+      "source": "baostock",
+      "status": "not_probed",
+      "attempted": 0,
+      "successful": 0,
+      "circuits": 0,
+      "rate": null
+    },
+    {
+      "source": "tushare",
+      "status": "not_probed",
+      "attempted": 0,
+      "successful": 0,
+      "circuits": 0,
+      "rate": null
+    }
+  ],
+  "config": {
+    "capitals": [
+      100000,
+      200000,
+      300000
+    ],
+    "cap": 0.2,
+    "execution": [
+      "E0",
+      "E1",
+      "E2"
+    ],
+    "slip_bps": 10,
+    "minimum_commission": 5.0,
+    "commission_bps": 3,
+    "gate": "learn"
+  },
+  "stocks": 120,
+  "sessions": 242,
+  "coverage": 0.9986225895316805,
+  "tier1": false
+}

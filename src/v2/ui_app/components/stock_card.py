@@ -1,5 +1,6 @@
 from html import escape
 import streamlit as st
+from ..portfolio_store import display_mode
 
 from ..styles import signed
 from .position_calculator import render as calculator
@@ -25,6 +26,7 @@ def render(card, total, cap, positions):
     with st.container(border=True):
         st.caption(f"精选 {card['rank']:02}  /  {card['symbol']} · {sector}")
         st.html(f'<div class="price">{escape(q["name"])}　¥{q["close"]:.2f}　{move}</div>')
+        st.caption(display_mode(card))
         st.write("；".join(x["text"] for x in card["positive"]) or "暂无明显正向贡献")
         if card["risks"]:
             st.caption("还需留意　" + "；".join(x["text"] for x in card["risks"]))

@@ -1,0 +1,2 @@
+akshare 1.18.64
+baostock 00.9.20

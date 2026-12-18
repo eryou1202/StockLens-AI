@@ -1,0 +1,62 @@
+﻿FILE D:\StockLens AI\StockLens AI\staging/market_data_upgrade_v2\providers\normalizer.py
+def merge_and_detect_ex_dividend(
+    incoming: pd.DataFrame,
+    local: pd.DataFrame,
+    *,
+    threshold: float = 0.005,
+) -> tuple[pd.DataFrame, list[dict[str, Any]], pd.DataFrame]:
+    """Split incoming bars into clean rows and ex-dividend candidates.
+
+    A candidate is a stock whose incoming pre_close deviates from the local
+    previous close by more than ``threshold`` (relative). The candidate row is
+    excluded from the returned clean frame, never written with qfq mismatch.
+    """
+    if incoming.empty:
+        return incoming.copy(), [], pd.DataFrame(columns=list(SCHEMA_COLUMNS))
+    candidates: list[dict[str, Any]] = []
+    clean_rows: list[pd.DataFrame] = []
+    if local is None or local.empty:
+        return incoming.copy(), candidates, pd.DataFrame(columns=list(SCHEMA_COLUMNS))
+
+    loc = local.copy()
+    loc["date"] = loc["date"].astype(str)
+    loc = loc.sort_values(["symbol", "date"])
+    prev_by_date: dict[tuple[str, str], float] = {}
+    last_close: dict[str, float] = {}
+    for sym, grp in loc.groupby("symbol"):
+        dates = list(grp["date"].astype(str))
+        closes = list(grp["close"])
+        for i, d in enumerate(dates):
+            if i > 0 and math.isfinite(float(closes[i - 1])) and float(closes[i - 1]) > 0:
+                # incoming row for date d compares against prior local session's close
+                prev_by_date[(sym, d)] = float(closes[i - 1])
+        if closes and math.isfinite(float(closes[-1])):
+            last_close[sym] = float(closes[-1])
+
+    keep_mask = pd.Series(True, index=incoming.index)
+    for idx, row in incoming.iterrows():
+        sym = str(row["symbol"])
+        day = str(row["date"])
+        if is_index_symbol(sym):
+            continue
+        pre = row.get("pre_close", math.nan)
+        prev = prev_by_date.get((sym, day))
+        if prev is None:
+            # Incoming day is newer than local history: compare against last.
+            prev = last_close.get(sym)
+        if prev is None or not math.isfinite(float(prev)) or float(prev) <= 0:
+            continue
+        if pre is None or not math.isfinite(float(pre)) or float(pre) <= 0:
+            continue
+        dev = abs(float(pre) - float(prev)) / float(prev)
+        if dev > threshold:
+            candidates.append({
+                "symbol": sym, "date": day, "local_prev_close": float(prev),
+                "incoming_pre_close": float(pre), "deviation": dev,
+                "flag": "ex_dividend_detected",
+            })
+            keep_mask.at[idx] = False
+    clean = incoming.loc[keep_mask].copy()
+    excluded = incoming.loc[~keep_mask].copy()
+    return clean, candidates, excluded
+

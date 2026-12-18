@@ -1,0 +1,32 @@
+﻿F                                                                        [100%]
+================================== FAILURES ===================================
+__________ test_ex_dividend_detected_and_prevented_from_clean_batch ___________
+
+    def test_ex_dividend_detected_and_prevented_from_clean_batch():
+        local = normalize_daily_frame([_bar(date="2026-12-16", close=100.0, pre_close=99.0)], source="local")
+        incoming = normalize_daily_frame([
+            _bar(symbol="600519.SH", date="2026-12-17", open=10.0, high=10.2, low=9.9,
+                 close=10.1, pre_close=100.0),   # 90% deviation -> ex-dividend/split
+            _bar(symbol="000001.SZ", date="2026-12-17", open=10.0, high=10.1, low=9.9,
+                 close=10.0, pre_close=10.0),    # normal
+        ], source="incoming")
+        clean, candidates, excluded = merge_and_detect_ex_dividend(incoming, local, threshold=0.005)
+>       assert [c["symbol"] for c in candidates] == ["600519.SH"]
+E       AssertionError: assert [] == ['600519.SH']
+E         
+E         Right contains one more item: '600519.SH'
+E         Use -v to get more diff
+
+staging\market_data_upgrade_v2\tests\test_market_data_upgrade_v2.py:203: AssertionError
+============================== warnings summary ===============================
+.venv\Lib\site-packages\anyio\pytest_plugin.py:14
+  D:\StockLens AI\StockLens AI\.venv\Lib\site-packages\anyio\pytest_plugin.py:14: PytestRemovedIn10Warning: _pytest.python.CallSpec2 has been renamed to CallSpec.
+  The CallSpec2 alias will be removed in pytest 10.
+  Update imports to use CallSpec instead.
+  See https://docs.pytest.org/en/stable/deprecations.html#callspec2-renamed
+    from _pytest.python import CallSpec2
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED staging/market_data_upgrade_v2/tests/test_market_data_upgrade_v2.py::test_ex_dividend_detected_and_prevented_from_clean_batch
+1 failed, 1 warning in 0.91s

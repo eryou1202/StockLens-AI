@@ -1,0 +1,7 @@
+﻿symbols None
+resolved ['000001.SZ']
+kline rows 14 [['2026-08-03', '11.291', '11.371', '11.411', '11.271', '1060851.000'], ['2026-08-04', '11.331', '11.191', '11.371', '11.171', '1221130.000'], ['2026-08-05', '11.161', '11.001', '11.251', '10.931', '1511510.000']]
+frame (1, 17) [{'date': '2026-08-14', 'symbol': '000001.SZ', 'open': '10.971', 'high': '10.981', 'low': '10.861', 'close': '10.861', 'pre_close': nan, 'volume': '832344.000', 'amount': nan, 'pct_chg': nan, 'turn': nan, 'pe_ttm': nan, 'pb_mrq': nan, 'is_st': None, 'is_suspended': False, 'adj_factor': 1.0, '_tencent_qfq': True}]
+fetch_daily source tencent_bulk_kline rows 1 warn ()
+[{'date': '2026-08-14', 'symbol': '000001.SZ', 'open': 10.971, 'high': 10.981, 'low': 10.861, 'close': 10.861, 'pre_close': nan, 'volume': 832344.0, 'amount': nan, 'pct_chg': nan, 'turn': nan, 'pe_ttm': nan, 'pb_mrq': nan, 'is_st': None, 'is_suspended': False, 'adj_factor': 1.0}]
+ms 428

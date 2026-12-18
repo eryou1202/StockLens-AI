@@ -1,0 +1,3 @@
+﻿{'HTTP_PROXY': 'http://127.0.0.1:60995', 'HTTPS_PROXY': 'http://127.0.0.1:60995'}
+NO_PROXY gtimg 200 1538
+EM direct 200 390 {"rc":0,"rt":6,"svr":180606318,"lt":1,"full":1,"dlmkts":"","dsc":"0","data":{"total":1642,"diff":[{"f2":8.86,"f3":10.06,

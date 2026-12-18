@@ -1,0 +1,26 @@
+﻿started 2026-12-18T03:02:48.995618
+STEP realtime_snapshot elapsed_ms 983.0 returned 8 / 8 complete 8
+   600519.SH 璐靛窞鑼呭彴 1512.0 src tencent_qt stale True t 2026-12-17 16:14:55
+   000001.SZ 骞冲畨閾惰 11.78 src tencent_qt stale True t 2026-12-17 16:15:00
+   000858.SZ 浜?绮?娑?75.98 src tencent_qt stale True t 2026-12-17 16:14:45
+   601318.SH 涓浗骞冲畨 53.46 src tencent_qt stale True t 2026-12-17 16:14:49
+   300750.SZ 瀹佸痉鏃朵唬 206.73 src tencent_qt stale True t 2026-12-17 16:14:30
+   000300.SH 娌繁300 3992.54 src tencent_qt stale True t 2026-12-17 16:14:09
+   000905.SH 涓瘉500 6536.21 src tencent_qt stale True t 2026-12-17 16:14:09
+   000001.SH 涓婅瘉鎸囨暟 3616.04 src tencent_qt stale True t 2026-12-17 16:14:27
+STEP daily_batch source tencent_bulk_kline fetch_elapsed_ms 1115.7 total 10 stock 10 index 3 warnings []
+  sample [{"date": "2026-12-17", "symbol": "000001.SZ", "open": 11.86, "high": 11.86, "low": 11.71, "close": 11.78, "pre_close": 11.85, "volume": 138460000.0, "amount": NaN, "pct_chg": -0.005907172995780615, "turn": NaN, "pe_ttm": NaN, "pb_mrq": NaN, "is_st": null, "is_suspended": false, "adj_factor": 1.0}, {"date": "2026-12-17", "symbol": "000002.SZ", "open": 2.95, "high": 3.04, "low": 2.93, "close": 2.98, "pre_close": 2.96, "volume": 223713900.0, "amount": NaN, "pct_chg": 0.006756756756756763, "turn": NaN, "pe_ttm": NaN, "pb_mrq": NaN, "is_st": null, "is_suspended": false, "adj_factor": 1.0}, {"date": "2026-12-17", "symbol": "000333.SZ", "open": 92.5, "high": 93.08, "low": 91.71, "close": 92.53, "pre_close": 92.62, "volume": 19470900.0, "amount": NaN, "pct_chg": -0.0009717123731375881, "turn": NaN, "pe_ttm": NaN, "pb_mrq": NaN, "is_st": null, "is_suspended": false, "adj_factor": 1.0}]
+  validated 10
+  index_snapshot {"elapsed_ms": 826.6, "requested": 3, "returned": 3, "quotes": {"000300.SH": {"symbol": "000300.SH", "name": "娌繁300", "latest_price": 3992.54, "prev_close": 3995.2, "open": 4003.41, "high": 4015.23, "low": 3987.81, "pct_chg": -0.07, "volume": 141736854.0, "amount": 39209282.0, "turnover_rate": 0.43, "quote_time": "2026-12-17 16:14:09", "is_realtime": false, "is_stale": true, "source": "tencent_qt", "warning": null}, "000905.SH": {"symbol": "000905.SH", "name": "涓瘉500", "latest_price": 6536.21, "
+STEP consistency_10_stocks new_source tencent_bulk_kline ms 1104.4 new_warnings [] error None
+  max_err {'open': 0.007187, 'high': 0.006971, 'low': 0.009557, 'close': 0.009557, 'volume': 37.0, 'pct_chg': 0.521037}
+   000001.SZ local {'open': 10.97818656, 'high': 10.98797104, 'low': 10.87055728, 'close': 10.87055728, 'volume': 83234379.0, 'pct_chg': -1.2444} new {'open': 10.971, 'high': 10.981, 'low': 10.861, 'close': 10.861, 'volume': 83234400.0, 'pct_chg': -0.01272611580765374}
+   000002.SZ local {'open': 3.21, 'high': 3.22, 'low': 3.12, 'close': 3.13, 'volume': 162005980.0, 'pct_chg': -2.795} new {'open': 3.21, 'high': 3.22, 'low': 3.12, 'close': 3.13, 'volume': 162006000.0, 'pct_chg': -0.027950310559006302}
+   000006.SZ local {'open': 7.5, 'high': 7.64, 'low': 7.29, 'close': 7.52, 'volume': 47179888.0, 'pct_chg': -2.3377} new {'open': 7.5, 'high': 7.64, 'low': 7.29, 'close': 7.52, 'volume': 47179900.0, 'pct_chg': -0.023376623376623454}
+   000007.SZ local {'open': 11.08, 'high': 11.24, 'low': 10.64, 'close': 10.73, 'volume': 9402799.0, 'pct_chg': -2.3658} new {'open': 11.08, 'high': 11.24, 'low': 10.64, 'close': 10.73, 'volume': 9402800.0, 'pct_chg': -0.023657870791628732}
+   000008.SZ local {'open': 2.42, 'high': 2.43, 'low': 2.37, 'close': 2.39, 'volume': 28422880.0, 'pct_chg': -1.2397} new {'open': 2.42, 'high': 2.43, 'low': 2.37, 'close': 2.39, 'volume': 28422900.0, 'pct_chg': -0.012396694214875952}
+   000009.SZ local {'open': 8.22572926, 'high': 8.22572926, 'low': 7.8672229, 'close': 7.8672229, 'volume': 39681702.0, 'pct_chg': -4.3584} new {'open': 8.23, 'high': 8.23, 'low': 7.87, 'close': 7.87, 'volume': 39681700.0, 'pct_chg': -0.043742405832320815}
+   000010.SZ local {'open': 1.57, 'high': 1.57, 'low': 1.51, 'close': 1.53, 'volume': 17257000.0, 'pct_chg': -2.5478} new {'open': 1.57, 'high': 1.57, 'low': 1.51, 'close': 1.53, 'volume': 17257000.0, 'pct_chg': -0.02547770700636945}
+   000011.SZ local {'open': 8.61, 'high': 8.7, 'low': 8.19, 'close': 8.29, 'volume': 11390792.0, 'pct_chg': -3.7166} new {'open': 8.61, 'high': 8.7, 'low': 8.19, 'close': 8.29, 'volume': 11390800.0, 'pct_chg': -0.037166085946573786}
+   000012.SZ local {'open': 3.78, 'high': 3.81, 'low': 3.75, 'close': 3.78, 'volume': 18605672.0, 'pct_chg': -0.5263} new {'open': 3.78, 'high': 3.81, 'low': 3.75, 'close': 3.78, 'volume': 18605700.0, 'pct_chg': -0.005263157894736847}
+   000014.SZ local {'open': 10.31, 'high': 10.45, 'low': 9.97, 'close': 10.1, 'volume': 6427063.0, 'pct_chg': -2.0369} new {'open': 10.31, 'high': 10.45, 'low': 9.97, 'close': 10.1, 'volume': 6427100.0, 'pct_chg': -0.020368574199806096}

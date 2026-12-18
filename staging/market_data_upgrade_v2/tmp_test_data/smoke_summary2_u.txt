@@ -1,0 +1,10 @@
+started_at=2026-12-18T03:41:31.309737
+realtime_snapshot elapsed_ms=1632.6 requested=8 returned=8 complete=8
+daily_batch trade_date=2026-12-17 source=tencent_qt_bulk fallback=False elapsed_ms=191.9 stock_rows=10 complete_16_rows=10 schema_validated_rows=10 warnings=[]
+daily_batch_nonnull={"date": 1.0, "symbol": 1.0, "open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "pre_close": 1.0, "volume": 1.0, "amount": 1.0, "pct_chg": 1.0, "turn": 1.0, "pe_ttm": 1.0, "pb_mrq": 1.0, "is_st": 1.0, "is_suspended": 1.0, "adj_factor": 1.0}
+benchmark_200 requested=200 received=200 elapsed_ms=287.3 per_symbol_ms=1.436 extrapolated_5200_s=7.47 complete_16_rows=200 warnings=[] error=None
+benchmark_200_nonnull={"date": 1.0, "symbol": 1.0, "open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "pre_close": 1.0, "volume": 1.0, "amount": 1.0, "pct_chg": 1.0, "turn": 1.0, "pe_ttm": 1.0, "pb_mrq": 1.0, "is_st": 1.0, "is_suspended": 1.0, "adj_factor": 1.0}
+consistency local_date_max=2026-08-14 source=tencent_bulk_kline elapsed_ms=1458.4 warnings=[] error=None
+max_abs_error={"open": 0.007187, "high": 0.006971, "low": 0.009557, "close": 0.009557, "pre_close": 0.00654, "volume": 37.0, "amount": null, "pct_chg": 0.028212, "turn": null, "pe_ttm": null, "pb_mrq": null}
+bool_match={"is_st": "10/10", "is_suspended": "10/10"}
+nonnull={"date": 1.0, "symbol": 1.0, "open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "pre_close": 1.0, "volume": 1.0, "amount": 0.0, "pct_chg": 1.0, "turn": 0.0, "pe_ttm": 0.0, "pb_mrq": 0.0, "is_st": 1.0, "is_suspended": 1.0, "adj_factor": 1.0}

@@ -1,0 +1,19 @@
+﻿python.exe : LOCAL STORE
+所在位置 行:445 字符: 91
++ ... dbg20.txt"; & "D:\StockLens AI\StockLens AI\.venv\Scripts\python.exe" ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (LOCAL STORE:String) [], RemoteExc 
+   eption
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+         date     symbol  open  high  ... pb_mrq  is_st is_suspended adj_factor
+0  2026-12-16  600519.SH  10.0  10.5  ...    1.2  False        False        1.0
+
+[1 rows x 16 columns]
+INCOMING [{'symbol': '600519.SH', 'pre_close': 50.0}, {'symbol': '000001.SZ', '
+pre_close': 10.0}]
+LEN 1 TYPE <class 'pandas.DataFrame'>
+CALL [{'symbol': '600519.SH', 'date': '2026-12-17', 'local_prev_close': 100.0, 
+'incoming_pre_close': 50.0, 'deviation': 0.5, 'flag': 'ex_dividend_detected'}]
+DATES ['2026-12-16']
+CLOSE [100.0]

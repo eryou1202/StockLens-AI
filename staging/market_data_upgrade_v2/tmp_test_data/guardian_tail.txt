@@ -1,0 +1,1 @@
+﻿{"ok": true, "hits": [], "has_parallel_git_write": false}

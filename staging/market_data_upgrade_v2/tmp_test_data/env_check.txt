@@ -1,0 +1,3 @@
+﻿C:/Users/而忧/.workbuddy/binaries/python/envs/default/Scripts/python.exe exists=True -> 3.1.1
+C:/Users/而忧/AppData/Local/Programs/Python/Python311/python.exe exists=True -> 3.0.3
+C:/Users/而忧/.workbuddy/binaries/python/versions/3.13.12/python.exe exists=True -> Traceback (most recent call last):   File "<string>", line 1, in <module>     import pandas; print(pandas.__version__)     ^^^^^^^^^^^^^ ModuleNotFoundError: No module named 'pandas'

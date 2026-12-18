@@ -118,7 +118,8 @@ class OfflineTests(unittest.TestCase):
             self.assertEqual(headlines(self.sym, "2026-12-15"), ["公告"])
             announcements.assert_called_once_with(self.sym, "2026-12-09", "2026-12-15")
 
-    def test_pages_and_calculator(self):
+    @patch("src.v2.ui_app.portfolio_store.quotes_service.get", return_value={})
+    def test_pages_and_calculator(self, quotes):
         today = date.today().isoformat()
         quote = dict(close=10., name="示例", industry="Unknown", change=.01)
         item = dict(rank=1, score=.42, symbol=self.sym, positive=[], risks=[])

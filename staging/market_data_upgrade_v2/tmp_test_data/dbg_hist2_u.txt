@@ -1,0 +1,35 @@
+﻿fetch_history sig source...
+    def fetch_history(self, symbol: str, start_date: str, end_date: str, *,
+                      timeout: float = 20.0) -> FetchResult:
+        """Pull qfq daily K-line for one symbol over [start_date, end_date].
+
+        Returns bars converted to the local percentage-point contract; volume
+        is shares (lots x100), amount/valuation fields are NaN when unavailable.
+        """
+        symbol = normalize_symbol(symbol)
+        start = normalize_date(start_date)
+        end = normalize_date(end_date)
+        days_span = max(1, (pd.Timestamp(end) - pd.Timestamp(start)).days + 10)
+        count = min(max(days_span + 30, 60), 800)
+        attempts = [("tencent_bulk_kline", self._tencent_kline),
+                    ("sina_bulk_kline", self._sina_kline)]
+        if self.prefer_sina:
+            attempts.reverse()
+        for name, fn in attempts:
+            try:
+                if name.startswith("tencent"):
+                    bars = fn(symbol, start, end, count, "qfq", timeout=timeout)
+                    raw = self._tencent_bars_to_rows(symbol, bars, start, end)
+                else:
+                    bars = fn(symbol, end, count, timeout=timeout)
+                    raw = self._parse_sina_bars(symbol, bars, start, end)
+            except Exception:
+                raw = []
+            if raw:
+                return FetchResult(frame=normalize_daily_frame(raw, source=name, strict=False),
+                                   source=name, metadata={"rows": len(raw)})
+        raise ProviderUnavailable(f"no qfq history for {symbol} in {start}..{end}")
+
+hist rows 1 source tencent_bulk_kline warnings ()
+[{'date': '2026-08-14', 'symbol': '000001.SZ', 'open': 10.971, 'high': 10.981, 'low': 10.861, 'close': 10.861, 'pre_close': nan, 'volume': 83234400.0, 'amount': nan, 'pct_chg': nan, 'turn': nan, 'pe_ttm': nan, 'pb_mrq': nan, 'is_st': False, 'is_suspended': False, 'adj_factor': 1.0}]
+

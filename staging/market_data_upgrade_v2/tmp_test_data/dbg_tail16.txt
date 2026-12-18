@@ -1,0 +1,10 @@
+﻿python.exe : CAND []
+所在位置 行:445 字符: 92
++ ... bg16b.txt"; & "D:\StockLens AI\StockLens AI\.venv\Scripts\python.exe" ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (CAND []:String) [], RemoteExcepti 
+   on
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+THRESHOLD 0.005 DEV 0.0 COMPARE False
+CONSTANTS None {'threshold': 0.005}

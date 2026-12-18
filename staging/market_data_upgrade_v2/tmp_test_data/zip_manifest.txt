@@ -1,0 +1,18 @@
+﻿ZIP=D:\StockLens AI\StockLens AI\staging\market_data_upgrade_v2_review_bundle.zip
+SIZE=47548
+providers/baostock_safe.py
+providers/base.py
+providers/daily_fast.py
+providers/models.py
+providers/normalizer.py
+providers/realtime.py
+providers/sync_engine.py
+providers/__init__.py
+scripts/smoke_verify.py
+tests/test_market_data_upgrade_v2.py
+tmp_test_data/compile_rc.txt
+tmp_test_data/pytest_tail_final.txt
+tmp_test_data/smoke_report.json
+tmp_test_data/smoke_summary_u.txt
+guardian.py
+REVIEW_REPORT.md

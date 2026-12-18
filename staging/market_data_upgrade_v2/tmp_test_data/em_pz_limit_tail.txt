@@ -1,0 +1,6 @@
+﻿pz 100 ERR ConnectionError ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'
+pz 500 ERR ConnectionError ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'
+pz 1000 ERR ConnectionError ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'
+pz 2000 ERR ConnectionError ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'
+pz 3000 ERR ConnectionError ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'
+pz 5000 ERR ConnectionError ('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'

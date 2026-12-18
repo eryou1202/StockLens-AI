@@ -1,0 +1,1903 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "StockLens AI v3 · 只读研究接口",
+    "version": "3.0.0"
+  },
+  "paths": {
+    "/api/v3/today": {
+      "get": {
+        "tags": [
+          "StockLens 3.0.0"
+        ],
+        "summary": "Today",
+        "operationId": "today_api_v3_today_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "route",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "A",
+                "B",
+                "C",
+                "D"
+              ],
+              "type": "string",
+              "default": "A",
+              "title": "Route"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Today"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v3/ledger": {
+      "get": {
+        "tags": [
+          "StockLens 3.0.0"
+        ],
+        "summary": "Ledger",
+        "operationId": "ledger_api_v3_ledger_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "capital",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 200000,
+              "title": "Capital"
+            }
+          },
+          {
+            "name": "route",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "A",
+                "B",
+                "C",
+                "D"
+              ],
+              "type": "string",
+              "default": "A",
+              "title": "Route"
+            }
+          },
+          {
+            "name": "execution",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "E0",
+                "E1",
+                "E2"
+              ],
+              "type": "string",
+              "default": "E1",
+              "title": "Execution"
+            }
+          },
+          {
+            "name": "price",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 100000,
+              "minimum": 0.01,
+              "default": 25,
+              "title": "Price"
+            }
+          },
+          {
+            "name": "shares",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "multipleOf": 100,
+              "maximum": 10000000,
+              "minimum": 100,
+              "default": 1000,
+              "title": "Shares"
+            }
+          },
+          {
+            "name": "fee_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fee Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ledger"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v3/lab": {
+      "get": {
+        "tags": [
+          "StockLens 3.0.0"
+        ],
+        "summary": "Lab",
+        "operationId": "lab_api_v3_lab_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "capital",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 200000,
+              "title": "Capital"
+            }
+          },
+          {
+            "name": "execution",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "E0",
+                "E1",
+                "E2"
+              ],
+              "type": "string",
+              "default": "E1",
+              "title": "Execution"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 30,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lab"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v3/stocks/{symbol}": {
+      "get": {
+        "tags": [
+          "StockLens 3.0.0"
+        ],
+        "summary": "Stock",
+        "operationId": "stock_api_v3_stocks__symbol__get",
+        "parameters": [
+          {
+            "name": "symbol",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{6}\\.(SH|SZ)$",
+              "title": "Symbol"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "adjust",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "qfq",
+                "raw"
+              ],
+              "type": "string",
+              "default": "qfq",
+              "title": "Adjust"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stock"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v3/data/status": {
+      "get": {
+        "tags": [
+          "StockLens 3.0.0"
+        ],
+        "summary": "Status",
+        "operationId": "status_api_v3_data_status_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DataStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Brief": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "rule",
+              "ai",
+              "unavailable"
+            ],
+            "title": "Mode"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sources"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "mode",
+          "text",
+          "sources"
+        ],
+        "title": "Brief"
+      },
+      "Budget": {
+        "properties": {
+          "attack": {
+            "type": "number",
+            "title": "Attack"
+          },
+          "defense": {
+            "type": "number",
+            "title": "Defense"
+          },
+          "cash": {
+            "type": "number",
+            "title": "Cash"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "attack",
+          "defense",
+          "cash"
+        ],
+        "title": "Budget"
+      },
+      "Candle": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "open": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Open"
+          },
+          "high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High"
+          },
+          "low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low"
+          },
+          "close": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Close"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Volume"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount"
+          },
+          "event": {
+            "type": "boolean",
+            "title": "Event"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume",
+          "amount",
+          "event"
+        ],
+        "title": "Candle"
+      },
+      "Card": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "watch",
+              "skip"
+            ],
+            "title": "Action"
+          },
+          "close": {
+            "type": "number",
+            "title": "Close"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "ruler": {
+            "$ref": "#/components/schemas/Ruler"
+          },
+          "professional": {
+            "$ref": "#/components/schemas/Detail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "action",
+          "close",
+          "reason",
+          "ruler",
+          "professional"
+        ],
+        "title": "Card"
+      },
+      "Checkpoint": {
+        "properties": {
+          "session": {
+            "type": "integer",
+            "title": "Session"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "sealed",
+              "pending",
+              "not_enrolled"
+            ],
+            "title": "State"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digest"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "session",
+          "state",
+          "date",
+          "digest"
+        ],
+        "title": "Checkpoint"
+      },
+      "Comparison": {
+        "properties": {
+          "route": {
+            "type": "string",
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ],
+            "title": "Route"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "net": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net"
+          },
+          "drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drawdown"
+          },
+          "turnover": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turnover"
+          },
+          "curve": {
+            "items": {
+              "$ref": "#/components/schemas/Point"
+            },
+            "type": "array",
+            "title": "Curve"
+          },
+          "papers": {
+            "items": {
+              "$ref": "#/components/schemas/Paper"
+            },
+            "type": "array",
+            "title": "Papers"
+          },
+          "total_orders": {
+            "type": "integer",
+            "title": "Total Orders"
+          },
+          "replay": {
+            "items": {
+              "$ref": "#/components/schemas/Trade"
+            },
+            "type": "array",
+            "title": "Replay"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "route",
+          "state",
+          "net",
+          "drawdown",
+          "turnover",
+          "curve",
+          "papers",
+          "total_orders",
+          "replay"
+        ],
+        "title": "Comparison"
+      },
+      "Configuration": {
+        "properties": {
+          "capitals": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Capitals"
+          },
+          "cap": {
+            "type": "number",
+            "title": "Cap"
+          },
+          "execution": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "E0",
+                "E1",
+                "E2"
+              ]
+            },
+            "type": "array",
+            "title": "Execution"
+          },
+          "slip_bps": {
+            "type": "integer",
+            "title": "Slip Bps"
+          },
+          "minimum_commission": {
+            "type": "number",
+            "title": "Minimum Commission"
+          },
+          "commission_bps": {
+            "type": "integer",
+            "title": "Commission Bps"
+          },
+          "gate": {
+            "type": "string",
+            "title": "Gate"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "capitals",
+          "cap",
+          "execution",
+          "slip_bps",
+          "minimum_commission",
+          "commission_bps",
+          "gate"
+        ],
+        "title": "Configuration"
+      },
+      "DataStatus": {
+        "properties": {
+          "contract": {
+            "type": "string",
+            "const": "3.0.0",
+            "title": "Contract",
+            "default": "3.0.0"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "dataset": {
+            "type": "string",
+            "title": "Dataset"
+          },
+          "as_of": {
+            "type": "string",
+            "title": "As Of"
+          },
+          "research_only": {
+            "type": "boolean",
+            "const": true,
+            "title": "Research Only",
+            "default": true
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "full_status": {
+            "type": "string",
+            "const": "isolated",
+            "title": "Full Status"
+          },
+          "last_bar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Bar"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/Source"
+            },
+            "type": "array",
+            "title": "Sources"
+          },
+          "config": {
+            "$ref": "#/components/schemas/Configuration"
+          },
+          "stocks": {
+            "type": "integer",
+            "title": "Stocks"
+          },
+          "sessions": {
+            "type": "integer",
+            "title": "Sessions"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage"
+          },
+          "tier1": {
+            "type": "boolean",
+            "title": "Tier1"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "dataset",
+          "as_of",
+          "warnings",
+          "full_status",
+          "last_bar",
+          "sources",
+          "config",
+          "stocks",
+          "sessions",
+          "coverage",
+          "tier1"
+        ],
+        "title": "DataStatus"
+      },
+      "Detail": {
+        "properties": {
+          "rank": {
+            "type": "integer",
+            "title": "Rank"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          },
+          "bucket": {
+            "type": "string",
+            "title": "Bucket"
+          },
+          "risk_state": {
+            "type": "string",
+            "title": "Risk State"
+          },
+          "up_probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Up Probability"
+          },
+          "down_probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Down Probability"
+          },
+          "timeout_probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timeout Probability"
+          },
+          "expected_return": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Return"
+          },
+          "industry": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Industry"
+          },
+          "diffusion": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Diffusion"
+          },
+          "horizon": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Horizon"
+          },
+          "atr": {
+            "type": "number",
+            "title": "Atr"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "rank",
+          "score",
+          "bucket",
+          "risk_state",
+          "up_probability",
+          "down_probability",
+          "timeout_probability",
+          "expected_return",
+          "industry",
+          "diffusion",
+          "horizon",
+          "atr"
+        ],
+        "title": "Detail"
+      },
+      "Event": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "cash_per_share": {
+            "type": "number",
+            "title": "Cash Per Share"
+          },
+          "bonus_per_share": {
+            "type": "number",
+            "title": "Bonus Per Share"
+          },
+          "verified": {
+            "type": "boolean",
+            "title": "Verified"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "cash_per_share",
+          "bonus_per_share",
+          "verified"
+        ],
+        "title": "Event"
+      },
+      "Fee": {
+        "properties": {
+          "capital": {
+            "type": "integer",
+            "title": "Capital"
+          },
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "price": {
+            "type": "number",
+            "title": "Price"
+          },
+          "shares": {
+            "type": "integer",
+            "title": "Shares"
+          },
+          "buy_commission": {
+            "type": "number",
+            "title": "Buy Commission"
+          },
+          "sell_commission": {
+            "type": "number",
+            "title": "Sell Commission"
+          },
+          "stamp": {
+            "type": "number",
+            "title": "Stamp"
+          },
+          "transfer": {
+            "type": "number",
+            "title": "Transfer"
+          },
+          "slippage": {
+            "type": "number",
+            "title": "Slippage"
+          },
+          "roundtrip_cost": {
+            "type": "number",
+            "title": "Roundtrip Cost"
+          },
+          "debit": {
+            "type": "number",
+            "title": "Debit"
+          },
+          "affordable": {
+            "type": "boolean",
+            "title": "Affordable"
+          },
+          "breaches_limit": {
+            "type": "boolean",
+            "title": "Breaches Limit"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "capital",
+          "date",
+          "price",
+          "shares",
+          "buy_commission",
+          "sell_commission",
+          "stamp",
+          "transfer",
+          "slippage",
+          "roundtrip_cost",
+          "debit",
+          "affordable",
+          "breaches_limit"
+        ],
+        "title": "Fee"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "History": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "scores": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "propertyNames": {
+              "enum": [
+                "A",
+                "B",
+                "C",
+                "D"
+              ]
+            },
+            "type": "object",
+            "title": "Scores"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "scores"
+        ],
+        "title": "History"
+      },
+      "Holding": {
+        "properties": {
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "shares": {
+            "type": "integer",
+            "title": "Shares"
+          },
+          "mark": {
+            "type": "number",
+            "title": "Mark"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          },
+          "weight": {
+            "type": "number",
+            "title": "Weight"
+          },
+          "stop": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop"
+          },
+          "alerts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Alerts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "symbol",
+          "shares",
+          "mark",
+          "value",
+          "weight",
+          "stop",
+          "alerts"
+        ],
+        "title": "Holding"
+      },
+      "Lab": {
+        "properties": {
+          "contract": {
+            "type": "string",
+            "const": "3.0.0",
+            "title": "Contract",
+            "default": "3.0.0"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "dataset": {
+            "type": "string",
+            "title": "Dataset"
+          },
+          "as_of": {
+            "type": "string",
+            "title": "As Of"
+          },
+          "research_only": {
+            "type": "boolean",
+            "const": true,
+            "title": "Research Only",
+            "default": true
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "capital": {
+            "type": "integer",
+            "title": "Capital"
+          },
+          "execution": {
+            "type": "string",
+            "enum": [
+              "E0",
+              "E1",
+              "E2"
+            ],
+            "title": "Execution"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "comparisons": {
+            "items": {
+              "$ref": "#/components/schemas/Comparison"
+            },
+            "type": "array",
+            "title": "Comparisons"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "dataset",
+          "as_of",
+          "warnings",
+          "capital",
+          "execution",
+          "offset",
+          "limit",
+          "comparisons"
+        ],
+        "title": "Lab"
+      },
+      "Ledger": {
+        "properties": {
+          "contract": {
+            "type": "string",
+            "const": "3.0.0",
+            "title": "Contract",
+            "default": "3.0.0"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "dataset": {
+            "type": "string",
+            "title": "Dataset"
+          },
+          "as_of": {
+            "type": "string",
+            "title": "As Of"
+          },
+          "research_only": {
+            "type": "boolean",
+            "const": true,
+            "title": "Research Only",
+            "default": true
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "route": {
+            "type": "string",
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ],
+            "title": "Route"
+          },
+          "execution": {
+            "type": "string",
+            "enum": [
+              "E0",
+              "E1",
+              "E2"
+            ],
+            "title": "Execution"
+          },
+          "capital": {
+            "type": "integer",
+            "title": "Capital"
+          },
+          "cash": {
+            "type": "number",
+            "title": "Cash"
+          },
+          "nav": {
+            "type": "number",
+            "title": "Nav"
+          },
+          "holdings": {
+            "items": {
+              "$ref": "#/components/schemas/Holding"
+            },
+            "type": "array",
+            "title": "Holdings"
+          },
+          "reminders": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reminders"
+          },
+          "fees": {
+            "items": {
+              "$ref": "#/components/schemas/Fee"
+            },
+            "type": "array",
+            "title": "Fees"
+          },
+          "checkpoints": {
+            "items": {
+              "$ref": "#/components/schemas/Checkpoint"
+            },
+            "type": "array",
+            "title": "Checkpoints"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "dataset",
+          "as_of",
+          "warnings",
+          "route",
+          "execution",
+          "capital",
+          "cash",
+          "nav",
+          "holdings",
+          "reminders",
+          "fees",
+          "checkpoints"
+        ],
+        "title": "Ledger"
+      },
+      "Paper": {
+        "properties": {
+          "paper": {
+            "type": "string",
+            "title": "Paper"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "diagnostic",
+              "graded",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "failures": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Failures"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "paper",
+          "status",
+          "score",
+          "failures"
+        ],
+        "title": "Paper"
+      },
+      "Point": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "nav": {
+            "type": "number",
+            "title": "Nav"
+          },
+          "drawdown": {
+            "type": "number",
+            "title": "Drawdown"
+          },
+          "turnover": {
+            "type": "number",
+            "title": "Turnover"
+          },
+          "exposure": {
+            "type": "number",
+            "title": "Exposure"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "nav",
+          "drawdown",
+          "turnover",
+          "exposure"
+        ],
+        "title": "Point"
+      },
+      "Ruler": {
+        "properties": {
+          "low": {
+            "type": "number",
+            "title": "Low"
+          },
+          "high": {
+            "type": "number",
+            "title": "High"
+          },
+          "entry": {
+            "type": "number",
+            "title": "Entry"
+          },
+          "stop": {
+            "type": "number",
+            "title": "Stop"
+          },
+          "take": {
+            "type": "number",
+            "title": "Take"
+          },
+          "entry_x": {
+            "type": "number",
+            "title": "Entry X"
+          },
+          "stop_x": {
+            "type": "number",
+            "title": "Stop X"
+          },
+          "take_x": {
+            "type": "number",
+            "title": "Take X"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "low",
+          "high",
+          "entry",
+          "stop",
+          "take",
+          "entry_x",
+          "stop_x",
+          "take_x"
+        ],
+        "title": "Ruler"
+      },
+      "Source": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "attempted": {
+            "type": "integer",
+            "title": "Attempted"
+          },
+          "successful": {
+            "type": "integer",
+            "title": "Successful"
+          },
+          "circuits": {
+            "type": "integer",
+            "title": "Circuits"
+          },
+          "rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source",
+          "status",
+          "attempted",
+          "successful",
+          "circuits",
+          "rate"
+        ],
+        "title": "Source"
+      },
+      "Stock": {
+        "properties": {
+          "contract": {
+            "type": "string",
+            "const": "3.0.0",
+            "title": "Contract",
+            "default": "3.0.0"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "dataset": {
+            "type": "string",
+            "title": "Dataset"
+          },
+          "as_of": {
+            "type": "string",
+            "title": "As Of"
+          },
+          "research_only": {
+            "type": "boolean",
+            "const": true,
+            "title": "Research Only",
+            "default": true
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "adjust": {
+            "type": "string",
+            "enum": [
+              "raw",
+              "qfq"
+            ],
+            "title": "Adjust"
+          },
+          "candles": {
+            "items": {
+              "$ref": "#/components/schemas/Candle"
+            },
+            "type": "array",
+            "title": "Candles"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/Event"
+            },
+            "type": "array",
+            "title": "Events"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/History"
+            },
+            "type": "array",
+            "title": "History"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "dataset",
+          "as_of",
+          "warnings",
+          "symbol",
+          "adjust",
+          "candles",
+          "events",
+          "history"
+        ],
+        "title": "Stock"
+      },
+      "Today": {
+        "properties": {
+          "contract": {
+            "type": "string",
+            "const": "3.0.0",
+            "title": "Contract",
+            "default": "3.0.0"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "dataset": {
+            "type": "string",
+            "title": "Dataset"
+          },
+          "as_of": {
+            "type": "string",
+            "title": "As Of"
+          },
+          "research_only": {
+            "type": "boolean",
+            "const": true,
+            "title": "Research Only",
+            "default": true
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "route": {
+            "type": "string",
+            "enum": [
+              "A",
+              "B",
+              "C",
+              "D"
+            ],
+            "title": "Route"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "weather": {
+            "$ref": "#/components/schemas/Weather"
+          },
+          "budget": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Budget"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/Card"
+            },
+            "type": "array",
+            "title": "Cards"
+          },
+          "briefing": {
+            "$ref": "#/components/schemas/Brief"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run_id",
+          "dataset",
+          "as_of",
+          "warnings",
+          "route",
+          "state",
+          "weather",
+          "budget",
+          "cards",
+          "briefing"
+        ],
+        "title": "Today"
+      },
+      "Trade": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "title": "Date"
+          },
+          "symbol": {
+            "type": "string",
+            "title": "Symbol"
+          },
+          "side": {
+            "type": "string",
+            "title": "Side"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "shares": {
+            "type": "integer",
+            "title": "Shares"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price"
+          },
+          "commission": {
+            "type": "number",
+            "title": "Commission"
+          },
+          "transfer": {
+            "type": "number",
+            "title": "Transfer"
+          },
+          "stamp": {
+            "type": "number",
+            "title": "Stamp"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "symbol",
+          "side",
+          "status",
+          "reason",
+          "shares",
+          "price",
+          "commission",
+          "transfer",
+          "stamp"
+        ],
+        "title": "Trade"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "Weather": {
+        "properties": {
+          "light": {
+            "type": "string",
+            "enum": [
+              "GREEN",
+              "YELLOW",
+              "RED"
+            ],
+            "title": "Light"
+          },
+          "ceiling": {
+            "type": "number",
+            "title": "Ceiling"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "light",
+          "ceiling",
+          "message"
+        ],
+        "title": "Weather"
+      }
+    }
+  }
+}

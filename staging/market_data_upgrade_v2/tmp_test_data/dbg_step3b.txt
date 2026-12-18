@@ -1,0 +1,5 @@
+bars 10 is_st False
+Traceback (most recent call last):
+  File "<string>", line 8, in <module>
+    raw=h._tencent_bars_to_rows('000001.SZ',bars,'2026-08-02','2026-08-14',is_st=is_st)
+TypeError: TencentSinaBulkDailyProvider._tencent_bars_to_rows() got an unexpected keyword argument 'is_st'

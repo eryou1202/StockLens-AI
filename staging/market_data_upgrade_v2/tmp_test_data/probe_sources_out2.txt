@@ -1,0 +1,9 @@
+﻿ERR em5 ms=138 RemoteDisconnected Remote end closed connection without response
+ERR em100 ms=144 RemoteDisconnected Remote end closed connection without response
+ERR em500 ms=146 RemoteDisconnected Remote end closed connection without response
+ERR em_old ms=117 RemoteDisconnected Remote end closed connection without response
+ERR em_hist ms=120 RemoteDisconnected Remote end closed connection without response
+OK tx_kline_qfq ms=107 bytes=2667 head=b'{"code":0,"msg":"","data":{"sh600519":{"qfqday":[["2026-08-03","1325.000","1333.380","1337.750","1320.400","36147.000"],["2026-08-04","1324.460","1302.760","1325.340","1302.760","37450.000"],["2026-08'
+OK tx_kline_bfq ms=108 bytes=2521 head=b'{"code":0,"msg":"","data":{"sz000001":{"day":[["2026-08-03","11.540","11.620","11.660","11.520","1060851.000"],["2026-08-04","11.580","11.440","11.620","11.420","1221130.000"],["2026-08-05","11.410","'
+OK sina_kline ms=175 bytes=2241 head=b'[{"day":"2026-11-20","open":"1450.890","high":"1489.090","low":"1423.900","close":"1485.750","volume":"6722940"},{"day":"2026-11-23","open":"1475.350","high":"1478.000","low":"1428.000","close":"1439.'
+OK tx_qt ms=47 bytes=1538 head=b'v_sh600519="1~\xb9\xf3\xd6\xdd\xc3\xa9\xcc\xa8~600519~1512.00~1514.02~1508.00~23910~12543~11366~1512.00~15~1511.99~1~1511.19~2~1511.11~2~1511.09~7~1512.03~1~1512.04~1~1512.10~1~1512.15~15~1512.30~1~~20261217161455~-2.02~-0.1'

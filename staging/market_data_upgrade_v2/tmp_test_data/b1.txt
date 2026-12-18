@@ -1,0 +1,9 @@
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+    import sys; sys.path.insert(0,'staging/market_data_upgrade_v2'); import providers.normalizer as n, math, traceback; local=n.normalize_daily_frame([{'date':'2026-12-16','symbol':'600519.SH','open':10,'high':10.5,'low':9.8,'close':100.0,'pre_close':99.0,'volume':1000,'amount':10000,'pct_chg':1.01,'turn':0.5,'pe_ttm':12,'pb_mrq':1.2,'is_st':False,'is_suspended':False,'adj_factor':1.0}], source='local'); incoming=n.normalize_daily_frame([{'date':'2026-12-17','symbol':'600519.SH','open':10,'high':10.2,'low':9.9,'close':10.1,'pre_close':100.0,'volume':1000,'amount':10000,'pct_chg':1.01,'turn':0.5,'pe_ttm':12,'pb_mrq':1.2,'is_st':False,'is_suspended':False,'adj_factor':1.0}], source='incoming'); print(n.merge_and_detect_ex_dividend(incoming, local, threshold=0.005))
+                                                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "d:\StockLens AI\StockLens AI\staging/market_data_upgrade_v2\providers\__init__.py", line 6, in <module>
+    from .models import QuoteSnapshot, SyncStats, ValidationError
+  File "d:\StockLens AI\StockLens AI\staging/market_data_upgrade_v2\providers\models.py", line 8, in <module>
+    import pandas as pd
+ModuleNotFoundError: No module named 'pandas'

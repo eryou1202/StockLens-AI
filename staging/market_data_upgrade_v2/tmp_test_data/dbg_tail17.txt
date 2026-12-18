@@ -1,0 +1,18 @@
+﻿python.exe : INCOMING PRE [100.0, 10.0]
+所在位置 行:445 字符: 91
++ ... dbg17.txt"; & "D:\StockLens AI\StockLens AI\.venv\Scripts\python.exe" ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (INCOMING PRE [100.0, 10.0]:String 
+   ) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+LOCAL CLOSE [100.0]
+INCOMING index [0, 1]
+0 '600519.SH' '2026-12-17' 100.0
+1 '000001.SZ' '2026-12-17' 10.0
+sym '600519.SH'
+dates ['2026-12-16']
+closes [100.0]
+zip [('2026-12-16', 100.0)]
+INCOMING iterrows:
+LOCAL groupby:

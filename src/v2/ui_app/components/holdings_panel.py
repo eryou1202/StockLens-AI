@@ -1,6 +1,7 @@
 from datetime import date
 
 import streamlit as st
+from ..portfolio_store import display_mode
 
 from ..portfolio_store import sell, undo
 from ..styles import metric, signed, badge
@@ -25,6 +26,7 @@ def render(positions, bundle, total):
         st.info("暂无持仓。在今日精选卡下方可记录已完成的买入。")
     for x in sorted(positions, key=lambda r: ["RED","YELLOW","GREEN"].index(r["color"])):
         with st.container(border=True):
+            st.caption(display_mode(x))
             st.html(badge(x["color"], x["action"]))
             st.subheader(f"{x['name']} · {x['symbol']}　{x['remaining']} 股")
             st.write(f"买入 ¥{x['price']:.2f}　当前参考 ¥{x['current']:.2f}　已持有 {x['days']} 个交易日")

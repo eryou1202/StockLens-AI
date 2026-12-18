@@ -1,0 +1,1 @@
+PY {'pandas': True, 'numpy': True, 'pyarrow': True, 'requests': True, 'pytest': True, 'akshare': True, 'baostock': True, 'tushare': False, 'urllib3': True}

@@ -1,0 +1,15 @@
+﻿shape (771738, 16)
+cols ['date', 'symbol', 'open', 'high', 'low', 'close', 'pre_close', 'volume', 'amount', 'pct_chg', 'turn', 'pe_ttm', 'pb_mrq', 'is_st', 'is_suspended', 'adj_factor']
+dtypes {'date': 'str', 'symbol': 'str', 'open': 'float64', 'high': 'float64', 'low': 'float64', 'close': 'float64', 'pre_close': 'float64', 'volume': 'float64', 'amount': 'float64', 'pct_chg': 'float64', 'turn': 'float64', 'pe_ttm': 'float64', 'pb_mrq': 'float64', 'is_st': 'boolean', 'is_suspended': 'boolean', 'adj_factor': 'float64'}
+latest 2026-08-14 rows 5200 symbols 5203
+symbol sample ['000001.SZ', '000002.SZ', '000006.SZ', '000007.SZ', '000008.SZ']
+null_rate_on_day {'date': 0.0, 'symbol': 0.0, 'open': 0.0, 'high': 0.0, 'low': 0.0, 'close': 0.0, 'pre_close': 0.0, 'volume': 0.0006, 'amount': 0.0006, 'pct_chg': 0.0006, 'turn': 0.0006, 'pe_ttm': 0.0, 'pb_mrq': 0.0, 'is_st': 0.0, 'is_suspended': 0.0, 'adj_factor': 1.0}
+nonnull_on_day {'date': 1.0, 'symbol': 1.0, 'open': 1.0, 'high': 1.0, 'low': 1.0, 'close': 1.0, 'pre_close': 1.0, 'volume': 0.9994, 'amount': 0.9994, 'pct_chg': 0.9994, 'turn': 0.9994, 'pe_ttm': 1.0, 'pb_mrq': 1.0, 'is_st': 1.0, 'is_suspended': 1.0, 'adj_factor': 0.0}
+st_counts {np.False_: 5003, np.True_: 197}
+susp_counts {np.False_: 5197, np.True_: 3}
+pct_chg sample [-1.2444, -2.795, -2.3377, -2.3658, -1.2397, -4.3584, -2.5478, -3.7166]
+turn sample [0.4289, 1.6673, 3.4948, 2.7141, 1.0464, 1.5404, 1.8806, 2.1636]
+amount sample [929098438.16, 510039410.94, 352103869.16, 102172244.86, 67864661.4]
+pe sample [5.006961, -0.423092, -1154.414921, -1844.089581, -7.888492]
+pb sample [0.464572, 0.337839, 1.890832, 20.756808, 3.008081]
+all_symbols 5203 ['000001.SZ', '000002.SZ', '000006.SZ', '000007.SZ', '000008.SZ', '000009.SZ', '000010.SZ', '000011.SZ', '000012.SZ', '000014.SZ', '000017.SZ', '000019.SZ', '000020.SZ', '000021.SZ', '000025.SZ', '000026.SZ', '000027.SZ', '000028.SZ', '000029.SZ', '000030.SZ']

@@ -1,0 +1,114 @@
+{
+  "contract": "3.0.0",
+  "run_id": "20261218_193850_886465",
+  "dataset": "pilot",
+  "as_of": "2024-12-31",
+  "research_only": true,
+  "warnings": [
+    "无交易所限价表时按原价、除权参考价和分段规则估算限价，缺行情不成交。",
+    "历史 ST 未知日主场采用宽松口径，另做未知拒买压力。缺行业时不宣称行业中性。",
+    "无独立到账日时按除权日记现金。未决退市主场锁定，压力组零回收。",
+    "早期历史不足采用规则冷启动，不能替代多年训练成绩。F 卷未启用，20/60 日只存前瞻校验摘要。",
+    "未达到正式训练年限。小样满 20 个成熟信号日后演练长模型，注意力沿用先验。"
+  ],
+  "route": "A",
+  "execution": "E1",
+  "capital": 200000,
+  "cash": 111819.86,
+  "nav": 192427.86,
+  "holdings": [
+    {
+      "symbol": "688347.SH",
+      "shares": 600,
+      "mark": 46.47,
+      "value": 27882.0,
+      "weight": 0.14489585863502302,
+      "stop": 33.52,
+      "alerts": []
+    },
+    {
+      "symbol": "600925.SH",
+      "shares": 7100,
+      "mark": 5.3,
+      "value": 37630.0,
+      "weight": 0.19555380390344723,
+      "stop": 5.25,
+      "alerts": []
+    },
+    {
+      "symbol": "600059.SH",
+      "shares": 1700,
+      "mark": 8.88,
+      "value": 15096.0,
+      "weight": 0.0784501786799479,
+      "stop": 8.82,
+      "alerts": []
+    }
+  ],
+  "reminders": [
+    "每日收盘检查排名缓冲和跟踪止损",
+    "当日新买份额不可当日卖出",
+    "单票纪律红线 20%，停牌和跌停可能延迟退出"
+  ],
+  "fees": [
+    {
+      "capital": 100000,
+      "date": "2024-12-31",
+      "price": 25.0,
+      "shares": 1000,
+      "buy_commission": 7.51,
+      "sell_commission": 7.49,
+      "stamp": 12.49,
+      "transfer": 0.5,
+      "slippage": 50.0,
+      "roundtrip_cost": 77.99,
+      "debit": 25037.76,
+      "affordable": true,
+      "breaches_limit": true
+    },
+    {
+      "capital": 200000,
+      "date": "2024-12-31",
+      "price": 25.0,
+      "shares": 1000,
+      "buy_commission": 7.51,
+      "sell_commission": 7.49,
+      "stamp": 12.49,
+      "transfer": 0.5,
+      "slippage": 50.0,
+      "roundtrip_cost": 77.99,
+      "debit": 25037.76,
+      "affordable": true,
+      "breaches_limit": false
+    },
+    {
+      "capital": 300000,
+      "date": "2024-12-31",
+      "price": 25.0,
+      "shares": 1000,
+      "buy_commission": 7.51,
+      "sell_commission": 7.49,
+      "stamp": 12.49,
+      "transfer": 0.5,
+      "slippage": 50.0,
+      "roundtrip_cost": 77.99,
+      "debit": 25037.76,
+      "affordable": true,
+      "breaches_limit": false
+    }
+  ],
+  "checkpoints": [
+    {
+      "session": 20,
+      "state": "not_enrolled",
+      "date": null,
+      "digest": null
+    },
+    {
+      "session": 60,
+      "state": "not_enrolled",
+      "date": null,
+      "digest": null
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+﻿import sys, pandas as pd
+sys.stdout.reconfigure(encoding="utf-8")
+p = r"D:/StockLens AI/StockLens AI/data/v2/bars_daily/dev/year=2026.parquet"
+df = pd.read_parquet(p)
+print("shape", df.shape)
+print("cols", list(df.columns))
+print("dtypes", dict(df.dtypes.astype(str)))
+latest = df["date"].max()
+day = df[df["date"] == latest]
+print("latest", latest, "rows", len(day), "symbols", df["symbol"].nunique())
+print("symbol sample", day["symbol"].head(5).tolist())
+print("null_rate_on_day", day.isna().mean().round(4).to_dict())
+print("nonnull_on_day", day.notna().mean().round(4).to_dict())
+print("st_counts", day["is_st"].value_counts(dropna=False).to_dict())
+print("susp_counts", day["is_suspended"].value_counts(dropna=False).to_dict())
+print("pct_chg sample", day["pct_chg"].dropna().head(8).tolist())
+print("turn sample", day["turn"].dropna().head(8).tolist())
+print("amount sample", day["amount"].dropna().head(5).tolist())
+print("pe sample", day["pe_ttm"].dropna().head(5).tolist())
+print("pb sample", day["pb_mrq"].dropna().head(5).tolist())
+all_syms = df["symbol"].drop_duplicates().tolist()
+print("all_symbols", len(all_syms), all_syms[:20])

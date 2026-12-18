@@ -1,0 +1,36 @@
+﻿python.exe : Traceback (most recent call last):
+所在位置 行:445 字符: 1
++ & "D:\StockLens AI\StockLens AI\.venv\Scripts\python.exe" "D:\StockLe ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Traceback (most recent call last) 
+   ::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  File "D:\StockLens AI\StockLens AI\staging\market_data_upgrade_v2\tmp_test_da
+ta\probe_rate.py", line 21, in <module>
+    validate_daily_frame(res.frame, source=res.source)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\StockLens AI\StockLens AI\staging\market_data_upgrade_v2\providers\n
+ormalizer.py", line 286, in validate_daily_frame
+    raise ValidationError(f"{source}: negative value in {col}")
+providers.models.ValidationError: tencent_bulk_kline: negative value in pct_chg
+Traceback (most recent call last):
+  File "D:\StockLens AI\StockLens AI\staging\market_data_upgrade_v2\tmp_test_da
+ta\probe_rate.py", line 21, in <module>
+    validate_daily_frame(res.frame, source=res.source)
+    ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "D:\StockLens AI\StockLens AI\staging\market_data_upgrade_v2\providers\n
+ormalizer.py", line 286, in validate_daily_frame
+    raise ValidationError(f"{source}: negative value in {col}")
+providers.models.ValidationError: tencent_bulk_kline: negative value in pct_chg
+chain: ['TencentSinaBulkDailyProvider', 'TencentSinaBulkDailyProvider', 'AKShareEastMoneyDailyProvider']
+== full elapsed_ms 1050.1 source tencent_bulk_kline rows 10 warn [] fallback False
+cols ['date', 'symbol', 'open', 'high', 'low', 'close', 'pre_close', 'volume', 'amount', 'pct_chg', 'turn', 'pe_ttm', 'pb_mrq', 'is_st', 'is_suspended', 'adj_factor']
+dtypes {'date': 'string', 'symbol': 'string', 'open': 'float64', 'high': 'float64', 'low': 'float64', 'close': 'float64', 'pre_close': 'float64', 'volume': 'float64', 'amount': 'float64', 'pct_chg': 'float64', 'turn': 'float64', 'pe_ttm': 'float64', 'pb_mrq': 'float64', 'is_st': 'boolean', 'is_suspended': 'boolean', 'adj_factor': 'float64'}
+[{'date': '2026-12-17', 'symbol': '000001.SZ', 'open': 11.86, 'high': 11.86, 'low': 11.71, 'close': 11.78, 'pre_close': 11.85, 'volume': 138460000.0, 'amount': nan, 'pct_chg': -0.005907172995780615, 'turn': nan, 'pe_ttm': nan, 'pb_mrq': nan, 'is_st': None, 'is_suspended': False, 'adj_factor': 1.0}, {'date': '2026-12-17', 'symbol': '000002.SZ', 'open': 2.95, 'high': 3.04, 'low': 2.93, 'close': 2.98, 'pre_close': 2.96, 'volume': 223713900.0, 'amount': nan, 'pct_chg': 0.006756756756756763, 'turn': nan, 'pe_ttm': nan, 'pb_mrq': nan, 'is_st': None, 'is_suspended': False, 'adj_factor': 1.0}, {'date': '2026-12-17', 'symbol': '000333.SZ', 'open': 92.5, 'high': 93.08, 'low': 91.71, 'close': 92.53, 'pre_close': 92.62, 'volume': 19470900.0, 'amount': nan, 'pct_chg': -0.0009717123731375881, 'turn': nan, 'pe_ttm': nan, 'pb_mrq': nan, 'is_st': None, 'is_suspended': False, 'adj_factor': 1.0}]
+symbols ['000001.SZ', '000002.SZ', '000333.SZ', '000858.SZ', '002594.SZ', '300750.SZ', '600000.SH', '600036.SH', '600519.SH', '601318.SH']
+== index_3 elapsed_ms 422.7 source tencent_bulk_kline rows 3 warn [] fallback False
+cols ['date', 'symbol', 'open', 'high', 'low', 'close', 'pre_close', 'volume', 'amount', 'pct_chg', 'turn', 'pe_ttm', 'pb_mrq', 'is_st', 'is_suspended', 'adj_factor']
+dtypes {'date': 'string', 'symbol': 'string', 'open': 'float64', 'high': 'float64', 'low': 'float64', 'close': 'float64', 'pre_close': 'float64', 'volume': 'float64', 'amount': 'float64', 'pct_chg': 'float64', 'turn': 'float64', 'pe_ttm': 'float64', 'pb_mrq': 'float64', 'is_st': 'boolean', 'is_suspended': 'boolean', 'adj_factor': 'float64'}
+[{'date': '2026-12-17', 'symbol': '000300.SH', 'open': 4003.41, 'high': 4015.23, 'low': 3987.81, 'close': 3992.54, 'pre_close': 3995.2, 'volume': 14173685400.0, 'amount': nan, 'pct_chg': -0.0006657989587504642, 'turn': nan, 'pe_ttm': nan, 'pb_mrq': nan, 'is_st': None, 'is_suspended': False, 'adj_factor': 1.0}, {'date': '2026-12-17', 'symbol': '000905.SH', 'open': 6579.79, 'high': 6617.9, 'low': 6531.31, 'close': 6536.21, 'pre_close': 6562.12, 'volume': 11058880800.0, 'amount': nan, 'pct_chg': -0.0039484191084588295, 'turn': nan, 'pe_ttm': nan, 'pb_mrq': nan, 'is_st': None, 'is_suspended': False, 'adj_factor': 1.0}, {'date': '2026-12-17', 'symbol': '000001.SH', 'open': 3627.66, 'high': 3633.41, 'low': 3612.02, 'close': 3616.04, 'pre_close': 3622.14, 'volume': 39036701600.0, 'amount': nan, 'pct_chg': -0.001684087307503274, 'turn': nan, 'pe_ttm': nan, 'pb_mrq': nan, 'is_st': None, 'is_suspended': False, 'adj_factor': 1.0}]
+symbols ['000300.SH', '000905.SH', '000001.SH']

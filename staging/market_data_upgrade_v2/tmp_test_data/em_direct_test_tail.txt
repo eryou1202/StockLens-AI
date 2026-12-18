@@ -1,0 +1,23 @@
+﻿python.exe : Traceback (most recent call last):
+所在位置 行:445 字符: 100
++ ... _test.txt"; & "D:\StockLens AI\StockLens AI\.venv\Scripts\python.exe" ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Traceback (most recent call last) 
+   ::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  File "<string>", line 1, in <module>
+    import sys,time; sys.path.insert(0,'staging/market_data_upgrade_v2'); from 
+providers.daily_fast import AKShareEastMoneyDailyProvider; t=time.monotonic(); 
+p=AKShareEastMoneyDailyProvider(); df=p._eastmoney_spot_frame(); print('ROWS',l
+en(df),'MS',round((time.monotonic()-t)*1000)); print(df.head(3).to_dict('record
+s')); print(df.tail(3).to_dict('records'))
+                                                                               
+                                                                               
+                                      ~~~~~~~~~~~~~~~~~~~~~~~^^
+  File "D:\StockLens AI\StockLens AI\staging/market_data_upgrade_v2\providers\d
+aily_fast.py", line 151, in _eastmoney_spot_frame
+    raise ProviderError(f"eastmoney direct failed: {type(last_exc).__name__}: {
+last_exc}")
+providers.models.ProviderError: eastmoney direct failed: RemoteDisconnected: Re
+mote end closed connection without response

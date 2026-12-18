@@ -1,0 +1,5 @@
+﻿PREV {} LAST {'600519.SH': 100.0}
+SYM '600519.SH' DAY '2026-12-17' ISINDEX False
+prev1 None
+prev2 100.0 pre 100.0 types <class 'float'> <class 'float'>
+DEV 0.0

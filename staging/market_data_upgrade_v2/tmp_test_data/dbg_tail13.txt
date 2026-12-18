@@ -1,0 +1,5 @@
+﻿LOCAL ROWS [{'symbol': '600519.SH', 'date': '2026-12-16', 'close': 100.0}]
+LOCAL CLOSE VALS [(<class 'float'>, '100.0')]
+INCOMING [{'symbol': '600519.SH', 'date': '2026-12-17', 'pre_close': 100.0}, {'symbol': '000001.SZ', 'date': '2026-12-17', 'pre_close': 10.0}]
+GROUP KEYS ['600519.SH']
+GRP 600519.SH '600519.SH' closes [100.0] dates ['2026-12-16']

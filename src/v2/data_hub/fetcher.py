@@ -5,9 +5,10 @@ import math
 import multiprocessing as mp
 import re
 import socket
-import threading
+import os
 import warnings
-from concurrent.futures import ThreadPoolExecutor
+from .providers.baostock_safe import _is_blacklist_error
+from .providers.models import BlacklistCircuitOpen
 from datetime import date
 
 import pandas as pd
@@ -72,6 +73,8 @@ class BaoStock:
         self.basic_timeout = basic_timeout
         self.worker = worker
         self.process = None
+        self.ban = ROOT / "meta/baostock_blocked.json"
+        self.blocked = worker is _worker and self.ban.exists()
 
     def close(self, force=False):
         if self.process is None:
@@ -89,6 +92,8 @@ class BaoStock:
         self.process = None
 
     def __call__(self, kind, symbol, start, end):
+        if self.blocked:
+            raise BlacklistCircuitOpen("BaoStock blocked")
         if self.process is None:
             ctx = mp.get_context("spawn")
             self.pipe, child = ctx.Pipe()
@@ -102,6 +107,10 @@ class BaoStock:
                 raise TimeoutError(f"{symbol or kind} timeout after {limit}s")
             ok, response = self.pipe.recv()
             if not ok:
+                if _is_blacklist_error(response):
+                    self.blocked = True
+                    save_json(self.ban, {"date":date.today().isoformat(),"reason":"provider blacklist"})
+                    raise BlacklistCircuitOpen(response)
                 raise RuntimeError(response)
             return response
         except BaseException:
@@ -184,36 +193,19 @@ def _sync_group(provider, reg, store, sessions, symbols, start, end, revision, r
                     first = min(first, day)
         jobs.append((symbol, first, needed, anchor))
     print(f"{store.path.name}: {len(jobs)} requests / {len(symbols)} symbols", flush=True)
-    local = threading.local()
-    clients = []
-
     def request(job):
         symbol, first, needed, anchor = job
         try:
-            if workers == 1:
-                client = provider
-            else:
-                # Only the IPC supervisors use threads. Each session, socket and
-                # BaoStock global state lives in its own killable child process.
-                if not hasattr(local, "client"):
-                    local.client = BaoStock(provider.timeout)
-                    clients.append(local.client)
-                client = local.client
+            client = provider
             records = client("index" if store.indices else "stock", symbol, first, end)
             bars = _bars(records, symbol, needed, anchor, store.indices)
             return symbol, needed, bars, None
+        except BlacklistCircuitOpen:
+            raise
         except Exception as exc:
             return symbol, needed, None, str(exc) or type(exc).__name__
 
-    def responses():
-        try:
-            with ThreadPoolExecutor(max_workers=workers) as pool:
-                yield from pool.map(request, jobs, buffersize=workers * 4)
-        finally:
-            for client in clients:
-                client.close()
-
-    for done, (symbol, needed, bars, reason) in enumerate(responses(), 1):
+    for done, (symbol, needed, bars, reason) in enumerate(map(request, jobs), 1):
         if done == 1 or done % 50 == 0 or done == len(jobs):
             print(f"{store.path.name} {done}/{len(jobs)} {symbol} failures={len(reg.failures)}", flush=True)
         if reason:
@@ -237,7 +229,7 @@ def _sync_group(provider, reg, store, sessions, symbols, start, end, revision, r
 
 def sync(end_date, start_date="2025-10-20", *, root=ROOT, timeout=30,
          retry=False, revision=None, provider=None, basic_timeout=240, basic_retries=1,
-         skip_basic_refresh=False, workers=4, retry_only=False):
+         skip_basic_refresh=False, workers=1, retry_only=False):
     start, end = iso(start_date), iso(end_date)
     if end < start or end > date.today().isoformat():
         raise ValueError("invalid date range")
@@ -246,6 +238,18 @@ def sync(end_date, start_date="2025-10-20", *, root=ROOT, timeout=30,
     reg = Registry(root)
     if not 1 <= workers <= 12 or basic_retries < 0:
         raise ValueError("invalid workers or retries")
+    workers = 1
+    if provider is None:
+        from .fast_sync import update, last_close
+        from .parquet_store import CUTOFF
+        end = min(end, last_close())
+        if end <= CUTOFF:
+            raise ValueError("DEV is immutable")
+        start = max(start, "2026-08-15")
+        if start > end:
+            raise ValueError("no completed session")
+        if os.getenv("MARKET_DATA_UPGRADE_V2", "1") == "1" and reg.rows and not revision:
+            return update(root, reg, start, end, timeout, retry, retry_only, INDICES)
     remote = provider if provider is not None else BaoStock(timeout, basic_timeout=basic_timeout)
     try:
         if skip_basic_refresh and not reg.rows:
@@ -257,6 +261,8 @@ def sync(end_date, start_date="2025-10-20", *, root=ROOT, timeout=30,
                     basic = remote("basic", "", start, end)
                     if not basic:
                         raise ValueError("empty market metadata")
+                except BlacklistCircuitOpen:
+                    raise
                 except Exception as exc:
                     if attempt < basic_retries:
                         print(f"basic retry: {exc}", flush=True)
