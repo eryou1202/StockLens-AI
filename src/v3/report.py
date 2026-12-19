@@ -1,6 +1,12 @@
 """Rebuild the coverage and performance report without remote requests."""
 from collections import Counter, defaultdict
 from datetime import datetime
+from hashlib import sha256
+from time import monotonic
+from concurrent.futures import ProcessPoolExecutor
+import os
+import json
+import pyarrow as pa
 import pyarrow.parquet as pq
 from .harvest import DATA, TZ, SOURCES, atomic, digest, parquet, safe, cutoff, plan
 from .audit import merge
@@ -8,12 +14,119 @@ from .audit import merge
 FIELDS = ("amount","turn","volume","adj_factor","qfq_close","event","is_st")
 
 
+def publish(path, rows, stock=False):
+    """Skip unchanged derived files. Keep previous bytes before any enrichment."""
+    path=safe(path)
+    content=parquet(rows)
+    if path.exists():
+        old=path.read_bytes()
+        if content==old:
+            return
+        if stock:
+            cols=("date","symbol","open","high","low","close","volume","amount","turn")
+            before=pq.ParquetFile(pa.BufferReader(old)).read(columns=list(cols),use_threads=False).to_pylist()
+            current={r["date"]:r for r in rows}
+            if any(any(r[k] is not None and current.get(r["date"],{}).get(k)!=r[k] for k in cols) for r in before):
+                raise ValueError(f"阻止改写既有原价或成交数据 {path}")
+        backup=path.parents[1]/"repair_originals"/path.parent.name/(path.stem+"_"+sha256(old).hexdigest()+".parquet")
+        if not safe(backup).exists():
+            atomic(backup,old)
+        elif digest(backup)!=sha256(old).hexdigest():
+            raise ValueError("修复备份不一致")
+    atomic(path,content)
+
+
+def progress(n,total,start):
+    elapsed=monotonic()-start
+    print(f"审计 {n}/{total} | 已用 {elapsed:.1f}s | ETA {elapsed*(total-n)/max(1,n):.1f}s",flush=True)
+
+
+def _scan_symbol(job):
+    """One chronological stream per security. Workers never open SQLite."""
+    folder,batch=job
+    prior={}
+    last_date=None
+    result=[]
+    for t,records in batch:
+        sources=defaultdict(Counter)
+        conflicts=[]
+
+        tables = {}
+        for r in records:
+            src = r["source"]
+            f = safe(folder/"raw"/src/f"{t['id']:06}_{r['sha']}.parquet")
+            buf=f.read_bytes()
+            if sha256(buf).hexdigest()!=r["sha"]:
+                raise ValueError("bad raw hash, use --resume: "+str(f))
+            table=pq.ParquetFile(pa.BufferReader(buf)).read(use_threads=False)
+            rows = table.to_pylist()
+            tables[src] = rows
+            c = sources[src]
+            c["rows"]+=len(rows)
+            c["nonempty"]+=int(bool(rows))
+            for k in FIELDS:
+                c[k]+=len(rows)-table[k].null_count if k in table.column_names else 0
+        sym = t["symbol"]
+        counts = Counter()
+        data,events = merge(sym,tables,counts,prior.get(sym))
+        if counts["conflict"]:
+            used = {v["date"] for v in data}
+            bad = {v["date"] for src,rows in tables.items() if src not in ("xdxr","sina_factor")
+                   for v in rows if v["date"] not in used}
+            conflicts.append([sym,sorted(bad)])
+        prev=prior.get(sym)
+        if data and (data[0]["date"]<t["start"] or data[-1]["date"]>t["end"] or
+                     (prev and prev.get("date","")>=data[0]["date"])):
+            raise ValueError(f"duplicate day or out of range {sym} {t['id']}")
+        if data and last_date and data[0]['date']<=last_date:
+            raise ValueError(f'duplicate day {sym}')
+        if data:
+            last_date=data[-1]['date']
+            prior[sym] = data[-1]
+        elif t["kind"]=="stock":
+            prior[sym] = {"event_factor":None}
+
+        if data:
+            publish(folder/"canonical"/(str(t["id"])+".parquet"),data,t["kind"]=="stock")
+        if events:
+            publish(folder/"events"/(str(t["id"])+".parquet"),events)
+        dates=[v["date"] for v in data]
+        suspect=[[sym,x["date"],x["ex_check"],x["event_agreement"]] for x in data
+                 if x["ex_check"] is False or x["event_agreement"] is False
+                 or (x["event_agreement"] is True and x["ex_check"] is None)]
+        fields={k:sum(v.get(k) is not None for v in data)
+                for k in (*FIELDS,"event_factor") if k!="event"}
+        unpriced={e["date"] for e in events if e["source"]=="xdxr" and
+                 json.loads(e["payload"]).get("category")==1}-set(dates)
+        result.append((t,dates,len(events),dict(sources),counts,fields,suspect,conflicts,unpriced))
+    return result
+
+
+def _scan(folder,tasks,shards,mode):
+    streams=defaultdict(list)
+    for t in tasks:
+        streams[t["symbol"]].append((dict(t),[dict(r) for r in shards[t["id"]]]))
+    jobs=((folder,batch) for batch in streams.values())
+    if mode=="full" and len(tasks)>1000:
+        workers=min(6,os.cpu_count() or 1)
+        print(f"按证券分为 {workers} 个审计进程，年间因子按时间顺序传递",flush=True)
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            for batch in pool.map(_scan_symbol,jobs,chunksize=4):
+                yield from batch
+    else:
+        for batch in map(_scan_symbol,jobs):
+            yield from batch
+
+
 def build(store,mode):
+    start=last=monotonic()
+    print("审计启动，加载状态清单与独立日历",flush=True)
     db,folder = store.db,store.folder
     tasks = db.execute("SELECT * FROM tasks ORDER BY id").fetchall()
     if not tasks:
         raise ValueError("no manifest")
     sources = {p.name:Counter() for p in SOURCES}
+    sources.update({s:Counter() for s in ("sina_history","sina_factor","csi","eastmoney_check")})
     reasons = defaultdict(Counter)
     for a in db.execute("SELECT * FROM attempts"):
         c = sources[a["source"]]
@@ -25,58 +138,55 @@ def build(store,mode):
     totals,fields,idx = Counter(),Counter(),Counter()
     failed = []
     calendar = defaultdict(set)
-    prior, suspect, missing, conflicts = {}, [], {}, []
+    index_days=defaultdict(set)
+    independent=mode=="full" and (folder.parent/"qualification"/"reference.json").is_file()
+    ref=None
+    if independent:
+        from .repair import reference
+        ref=reference(folder)
+        if (min(t["start"] for t in tasks)<ref["start"] or max(t["end"] for t in tasks)>ref["end"]):
+            raise ValueError("独立日历范围不足")
+        for d in ref["sessions"]:
+            calendar[d[:4]].add(d)
+    empty=[]
+    outside=[]
+    suspect, missing, conflicts = [], {}, []
     source_tasks = defaultdict(set)
     for r in db.execute("SELECT DISTINCT task,source FROM attempts"):
         source_tasks[r["source"]].add(r["task"])
-    for t in tasks:
-        tables = {}
-        for r in db.execute("SELECT * FROM shards WHERE task=? AND status='ok'",(t["id"],)):
-            src = r["source"]
-            f = store.file(t["id"],src,r["sha"])
-            if not f.exists() or digest(f)!=r["sha"]:
-                raise ValueError("bad raw hash, use --resume: "+str(f))
-            rows = pq.ParquetFile(f).read().to_pylist()
-            tables[src] = rows
-            c = sources[src]
-            c["rows"]+=len(rows)
-            c["nonempty"]+=int(bool(rows))
-            for k in FIELDS:
-                c[k]+=sum(v.get(k) is not None for v in rows)
-        sym = t["symbol"]
-        counts = Counter()
-        data,events = merge(sym,tables,counts,prior.get(sym))
-        if counts["conflict"]:
-            used = {v["date"] for v in data}
-            bad = {v["date"] for src,rows in tables.items() if src!="xdxr"
-                   for v in rows if v["date"] not in used}
-            conflicts.append([sym,sorted(bad)])
-        if data:
-            prior[sym] = data[-1]
-        elif t["kind"]=="stock":
-            prior[sym] = {"event_factor":None}
-        if data:
-            atomic(folder/"canonical"/(str(t["id"])+".parquet"),parquet(data))
-        if events:
-            atomic(folder/"events"/(str(t["id"])+".parquet"),parquet(events))
-        if not data or t["status"]!="done" or any(counts[k] for k in
+    shards=defaultdict(list)
+    for r in db.execute("SELECT task,source,sha FROM shards WHERE status='ok' ORDER BY task,source"):
+        shards[r["task"]].append(r)
+    unpriced_events=[]
+    for n,result in enumerate(_scan(folder,tasks,shards,mode),1):
+        t,dates,event_count,stats,counts,nonnull,suspects,problems,unpriced=result
+        sym=t["symbol"]
+        for name,c in stats.items():
+            sources[name].update(c)
+        conflicts.extend(problems)
+        if n%1000==0 or n==1 or n==len(tasks) or monotonic()-last>=10:
+            progress(n,len(tasks),start)
+            last=monotonic()
+        if not dates and t["kind"]=="stock":
+            empty.append([t["id"],sym,t["start"],t["end"],t["grp"]])
+        if not dates or t["status"]!="done" or any(counts[k] for k in
                 ("conflict","ex_review","event_gap","ex_unchecked","off_calendar_events")):
             failed.append([sym,t["start"],t["status"],counts["conflict"]])
         if t["kind"]=="index":
-            idx[sym]+=len(data)
-            if sym=="000300.SH":
-                calendar[t["start"][:4]].update(x["date"] for x in data)
+            idx[sym]+=len(dates)
+            index_days[sym].update(dates)
+            if sym=="000300.SH" and not independent:
+                calendar[t["start"][:4]].update(dates)
             continue
-        suspect.extend([sym,x["date"],x["ex_check"],x["event_agreement"]] for x in data
-                       if x["ex_check"] is False or x["event_agreement"] is False
-                       or (x["event_agreement"] is True and x["ex_check"] is None))
+        if independent:
+            year=calendar[t["start"][:4]]
+            outside.extend([sym,d] for d in dates if d not in year)
+            unpriced_events.extend([sym,d,d in year] for d in sorted(unpriced))
+        suspect.extend(suspects)
         totals.update(counts)
-        totals.update(stocks=int(bool(data)),rows=len(data),events=len(events))
-        for k in (*FIELDS,"event_factor"):
-            if k=="event":
-                continue
-            fields[k]+=sum(v.get(k) is not None for v in data)
-        groups[t["grp"]].update(planned=1,nonempty=int(bool(data)),rows=len(data))
+        totals.update(stocks=int(bool(dates)),rows=len(dates),events=event_count)
+        fields.update(nonnull)
+        groups[t["grp"]].update(planned=1,nonempty=int(bool(dates)),rows=len(dates))
     for t in tasks:
         if t["kind"]=="stock":
             expected_dates={d for d in calendar[t["start"][:4]] if t["start"]<=d<=t["end"]}
@@ -121,12 +231,21 @@ def build(store,mode):
         c["reasons"]=dict(reasons[name].most_common(6))
     if (DATA/"v2/meta/baostock_blocked.json").exists():
         sources["baostock"]["skip"]="local blacklist"
+    expected=set().union(*calendar.values())
+    summary.update(audit_seconds=round(monotonic()-start,3),duplicate_stock_days=0,
+        unpriced_events=unpriced_events,empty_stock_shards=empty,off_session_rows=outside,
+        calendar_source="qualification/reference.json" if independent else "000300.SH",
+        index_session_diff={s:sorted(v^expected) for s,v in index_days.items()},
+        field_policy=dict(is_st="采集原表未填时为未知。certify 挂载 --pit-meta-dir 后按独立 PIT 风险警示核验",
+            adj_factor="新浪因子取公布除数的倒数。仅用于复权核对，不作历史预测特征",
+            event_factor="仅逐次核对事件。新浪跳变验证理论参考价，不代表独立公告条款核验",
+            off_calendar_events="通达信除权日无该股原价记录，未必为交易所休市"))
     atomic(folder/"harvest_audit.json",summary)
     print(f"股票日期覆盖 {totals['rows']}/{totals['calendar_slots']}，除权检查 {totals['ex_ok']} 通过，"
           f"{len(suspect)} 待核，历史 ST 有值 {fields['is_st']} 行")
     print(f"体检 {store.summary()} | 股票 {totals['stocks']} 片 {totals['rows']} 行 | "
           f"指数 {dict(idx)} | 核账 {totals['agree']}/{totals['overlap']} | 需复查 {len(failed)}")
-    print(folder/"harvest_audit.json")
+    print(folder/"harvest_audit.json",f"审计用时 {summary['audit_seconds']}s",flush=True)
     if mode=="pilot" and speed:
         print(f"按当前注册表估算 {size} 个分片，线性耗时 {size/speed/3600:.2f} 小时，未计长期限速")
     return summary

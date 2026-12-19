@@ -182,6 +182,8 @@ def signal(p,ids,score,defense,mix,g=0.,trained=False,short=False):
     legs=[("B",score)] if defense is None else [("attack",score),("defense",defense)]
     for name,v in legs:
         order=ids[np.argsort(-v[ids],kind="stable")[:64]]
+        if name=="defense" and hasattr(p,"cashflow_reject"):
+            order=order[np.isfinite(v[order])]
         for rank,j in enumerate(order,1):
             s=p.symbols[j]
             if rank<ranks.get(s,999):
@@ -262,6 +264,8 @@ def _generate_base(a,pilot=False,mode="learn",sink=None):
         scales=np.median(a.scale[dates[-80:]],axis=0) if len(dates) else np.array([.04,.05])
         attack=fused[:,0]*scales[0]+.004*x[:,8]+.002*x[:,10]
         defense=fused[:,1]*scales[1]+.005*x[:,1]+.004*x[:,6]
+        if hasattr(p,"cashflow_reject"):
+            defense=np.where(p.cashflow_reject[t],-np.inf,defense)
         if sink is not None:
             sink("A",t,attack,defense)
             sink("B",t,bscore)

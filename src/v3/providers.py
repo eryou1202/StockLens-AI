@@ -89,7 +89,7 @@ class BaseMarketProvider(ABC):
         self.bucket.take()
         self.calls += 1
 
-    def get(self, url, **kwargs):
+    def get(self, url, *, as_bytes=False, **kwargs):
         self.charge()
         method = "POST" if "json" in kwargs else "GET"
         r = self.session.request(method, url, timeout=(3, 7), **kwargs)
@@ -111,7 +111,7 @@ class BaseMarketProvider(ABC):
         r.raise_for_status()
         if not r.content.strip():
             raise CircuitError("empty response")
-        return r.json()
+        return r.content if as_bytes else r.json()
 
     @abstractmethod
     def fetch(self, j):
@@ -207,7 +207,7 @@ class Sina(BaseMarketProvider):
     def fetch(self, j):
         rows = self.get("https://money.finance.sina.com.cn/quotes_service/api/json_v2.php/"
                         "CN_MarketData.getKLineData", params=dict(symbol=j.tx, scale=240,
-                                                               ma="no", datalen=1023))
+                                                               ma="no", datalen=6000 if j.kind=="index" else 1023))
         return [bar(v["day"], v["open"], v["close"], v["high"], v["low"], v["volume"])
                 for v in (rows or []) if j.start <= v["day"] <= j.end]
 

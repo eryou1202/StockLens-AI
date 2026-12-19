@@ -130,6 +130,12 @@ def card(result):
         for route,policies in result["pairs"].items():
             for name,info in policies.items():
                 report.append(f"- {route} {name} 共 {info['pairs']} 笔入场，完成 {info['completed']} 次退出。")
+    if "cashflow_defense" in result["quality"]:
+        audit=result["quality"]["cashflow_defense"]
+        counts=audit["counts"]
+        report+=["","## PIT 现金流防御实验",audit["rule"],
+                 f"同业可比 {counts.get('ranked',0)} 股日，筛出 {counts.get('excluded',0)} 股日。筛出只限制防御桶，不代表卖出。",
+                 "核验细目见 cashflow_screen.jsonl。"]
     report+=append_sections(result)
     return "\n".join(report)+"\n"
 
@@ -237,25 +243,37 @@ def append_sections(result):
     return out
 
 
-def run(args):
+def run(args,*,output_root=None):
     pilot=args.dataset=="pilot"
+    financial=getattr(args,"cashflow_defense",False)
+    if financial or output_root is not None:
+        from .financial_sources import directory as financial_directory
+        output_root=financial_directory(args.pit_financials_dir if financial else output_root)
+        if financial and not getattr(args,"pit_meta_dir",None):
+            raise ValueError("缺少 PIT 行业挂载")
     p=load(args.dataset)
     meta=getattr(args,"pit_meta_dir",None)
     if meta:
         from .pit import directory
         root=directory(meta)
-        cert=certify.consume(p,issue=pilot,pit_meta_dir=meta)
+        cert=certify.consume(p,issue=pilot and output_root is None,pit_meta_dir=meta)
     else:
         root=None
         cert=certify.consume(p,issue=pilot and not (BASE/"qualification/pilot.json").exists())
     if not pilot and not p.quality["tier1"]:
         raise ValueError("未取得 Tier-1 资格，禁止正式开赛")
-    folder=run_folder(root) if meta else run_folder()
+    folder=run_folder(output_root or root) if meta or output_root else run_folder()
     write(folder,"qualification.json",cert)
     write(folder,"exp0.json",exp0.audit())
     exp=set(range(1,6)) if args.experiment=="all" else {int(args.experiment)}
     print(f"样本 {len(p.symbols)} 股 / {len(p.days)} 日，正在按时间顺序生成预测",flush=True)
     a=Panel(p)
+    if financial:
+        from .financials import attach
+        with (folder/"cashflow_screen.jsonl").open("x",encoding="utf8") as handle:
+            def record(row):
+                handle.write(json.dumps(row,ensure_ascii=False,allow_nan=False)+"\n")
+            p.quality["cashflow_defense"]=attach(a,output_root,record)
     routes=tuple(args.routes)
     sink=Scores(a,routes,folder/"scores.parquet")
     streams,training=generate(a,pilot,args.gate,routes,sink)

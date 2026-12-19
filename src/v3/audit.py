@@ -1,5 +1,6 @@
 """Integrity checks and point-in-time raw/adjusted reconciliation."""
 import json
+import math
 import re
 from statistics import median
 from collections import Counter, defaultdict
@@ -31,10 +32,19 @@ def event_match(tx, x):
 def merge(symbol, tables, counts, prior=None):
     by_day = defaultdict(dict)
     events = defaultdict(list)
+    factors = {}
     for name,rows in tables.items():
         for row in rows:
             day = row["date"]
+            if name=="sina_factor":
+                v=row["divisor"]
+                if day in factors or not math.isfinite(v) or v<=0:
+                    raise ValueError(f"invalid factor {symbol} {day}")
+                factors[day]=v
+                continue
             if name != "xdxr":
+                if name in by_day[day]:
+                    raise ValueError(f"duplicate day {symbol} {name} {day}")
                 by_day[day][name] = row
             if row.get("event"):
                 events[day].append((name,json.loads(row["event"])))
@@ -49,9 +59,11 @@ def merge(symbol, tables, counts, prior=None):
     counts["off_calendar_events"] += len(off_calendar)
     if "xdxr" not in tables or off_calendar:
         factor = None
+    changes=sorted(factors.items(), reverse=True)
+    divisor=None
     for d in sorted(by_day):
         obs = by_day[d]
-        order = [s for s in ("tencent","eastmoney","sohu","sina","tdx","tushare","baostock") if s in obs]
+        order = [s for s in ("tencent","eastmoney","sohu","sina","tdx","tushare","baostock","sina_history","csi","eastmoney_check") if s in obs]
         src = order[0]
         first = obs[src]
         match = all(abs(first[k]-row[k]) <= .01001 for k in ("open","high","low","close")
@@ -70,15 +82,37 @@ def merge(symbol, tables, counts, prior=None):
             row[k] = obs[s][k] if s else None
             row[k+"_source"] = s
         row.update(ex_reference=None,ex_check=None,event_agreement=None)
+        # Sina publishes a divisor, not a return or a PIT prediction feature.
+        while changes and changes[-1][0]<=d:
+            _,divisor=changes.pop()
+        if divisor:
+            if row["adj_factor"] is None:
+                row.update(adj_factor=1/divisor,adj_factor_source="sina_factor")
+            if row["qfq_close"] is None:
+                row.update(qfq_close=row["close"]/divisor,qfq_close_source="sina_factor")
         e = next((v for s,v in events[d] if s=="xdxr" and v["category"]==1),None)
         tx = next((v for s,v in events[d] if s=="tencent"),None)
+        # Require an independent factor step on exactly the event date.
+        old=previous and previous.get("date")
+        calibrated=old and divisor and any(k<=old for k in factors)
+        jump=calibrated and d in factors and divisor!=factors[max(k for k in factors if k<=old)]
+        step=None
+        if jump:
+            step=previous["close"]*divisor/factors[max(k for k in factors if k<=old)]
+            if not e and not tx:
+                counts["event_gap"]+=1
+                factor=None
         if tx or e:
             row["event_agreement"] = event_match(tx,e)
-            counts["events_matched" if row["event_agreement"] else "event_gap"] += 1
         if e and previous:
             ratio = 1 + ((e.get("songzhuangu") or 0)+(e.get("peigu") or 0))/10
             slope = median(slopes[-20:])*ratio if slopes else None
             ref,check = reconcile(previous,row,e,slope)
+            if calibrated and not tx:
+                check=bool(ref and step and abs(step-ref)<=.01001) if step else None
+                row["event_agreement"]=check
+                if check:
+                    counts["factor_reference_matches"]+=1
             row.update(ex_reference=ref,ex_check=check)
             counts["ex_ok" if check else "ex_unchecked" if check is None else "ex_review"]+=1
             if factor and ref and row["event_agreement"] and check is True:
@@ -89,6 +123,7 @@ def merge(symbol, tables, counts, prior=None):
             factor = None
             counts["ex_unchecked"] += 1
         if tx or e:
+            counts["events_matched" if row["event_agreement"] else "event_gap"] += 1
             slopes = []
         elif previous and previous.get("qfq_close") and row.get("qfq_close"):
             delta = row["close"]-previous["close"]
@@ -97,6 +132,8 @@ def merge(symbol, tables, counts, prior=None):
         # Research factor only. Never promote an unverified chain after a discrepancy.
         row["event_factor"] = factor if symbol not in ("000300.SH","000905.SH","000852.SH","000985.SH","000001.SH") else None
         row["event_factor_source"] = "xdxr+tencent" if row["event_factor"] is not None else None
+        if row["event_factor"] is not None and divisor and not tx:
+            row["event_factor_source"]="xdxr+sina_factor"
         previous = row
         out.append(row)
     return out, [dict(symbol=symbol,date=d,source=s,payload=json.dumps(v,ensure_ascii=False))

@@ -122,14 +122,20 @@ def validate(j, rows, events=False):
 def exclusive(folder):
     folder = safe(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    with safe(folder/"writer.lock").open("a+b") as f:
-        if os.name == "nt":
-            import msvcrt
-            f.seek(0)
-            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    lock = safe(folder/"writer.lock")
+    print(f"检查写锁 {lock}（锁文件可常驻，按系统锁判断）",flush=True)
+    with lock.open("a+b") as f:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                f.seek(0)
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as err:
+            raise RuntimeError(f"无法取得写锁 {lock}，请检查采集/审计进程与权限，勿删除锁文件") from err
+        print("写锁已取得",flush=True)
         yield
 
 
@@ -250,7 +256,10 @@ class Channel:
 
 def sufficient(j, names):
     if j.kind == "index":
-        return bool(names & {"tencent","sina","eastmoney"})
+        return bool(names & {"tencent","sina","eastmoney","sina_history","csi"})
+    if "sina_factor" in names and "xdxr" in names:
+        return len({s.removesuffix("_history").removesuffix("_check") for s in names} &
+                   {"sina","eastmoney","tencent","sohu","tdx","tushare"}) >= 2
     # Require the primary event ledger in addition to independent price feeds.
     return ("xdxr" in names and bool(names & {"sohu","eastmoney","tushare","baostock"})
             and bool(names & {"tencent","tushare"}) and len(names-{"xdxr"}) >= 2)
@@ -263,14 +272,12 @@ def run(store, mode, resume):
     elif not resume:
         raise ValueError("数据集已建，请加 --resume 续传，避免重复请求")
     store.recover()
-    channels = {p.name:Channel(p()) for p in SOURCES}
+    channels = {p.name:Channel(p()) for p in SOURCES if p.name != "baostock"}
     for row in db.execute("SELECT * FROM circuits"):
         if row["source"] in channels:
             channels[row["source"]].until = row["until"]
     if not os.getenv("TUSHARE_TOKEN"):
         del channels["tushare"]
-    if (DATA/"v2/meta/baostock_blocked.json").exists():
-        del channels["baostock"]
     # K-lines and events use one shared TDX request budget and serial worker.
     channels["tdx"].p.bucket = channels["xdxr"].p.bucket
     def lane(name):
@@ -298,8 +305,6 @@ def run(store, mode, resume):
                             group += ["eastmoney","sina"]
                             if j.kind=="stock":
                                 group += ["tdx","tushare"]
-                        if i in (1,31):
-                            group += ["baostock"]
                     selected = group if not stage else fallback(j,good,group)
                     for src in selected:
                         if src not in channels or src in good or not channels[src].ready():

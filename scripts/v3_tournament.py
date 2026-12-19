@@ -28,7 +28,18 @@ def main():
     cli.add_argument("--swap-cost-gate",action="store_true",help="只跑 pilot 的 1.5 万与 5 万 E2 成本对照")
     cli.add_argument("--swap-cost-multiple",type=float,default=2.,help="换仓摩擦安全倍数")
     cli.add_argument("--pit-meta-dir",help="仅只读挂载 data/v3_research/pit_meta，另存凭证与战报")
+    cli.add_argument("--cashflow-defense",action="store_true",help="仅 A 防御桶应用 PIT 经营现金流筛选")
+    cli.add_argument("--pit-financials-dir",help="已核验的 data/v3_research/pit_financials")
     args=cli.parse_args()
+    if args.cashflow_defense:
+        if not (args.pit_financials_dir and args.pit_meta_dir and args.action=="run") or args.swap_cost_gate:
+            cli.error("现金流实验要求同时挂载 PIT 行业和财报，仅适用于主锦标赛")
+        from src.v3.exam.financial_sources import directory as financial_directory
+        financial_directory(args.pit_financials_dir)
+    elif args.pit_financials_dir is not None:
+        cli.error("挂载财报需要 --cashflow-defense")
+    else:
+        del args.cashflow_defense,args.pit_financials_dir
     meta=args.pit_meta_dir
     if meta is None:
         del args.pit_meta_dir
