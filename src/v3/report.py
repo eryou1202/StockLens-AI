@@ -129,7 +129,7 @@ def build(store,mode):
     sources.update({s:Counter() for s in ("sina_history","sina_factor","csi","eastmoney_check")})
     reasons = defaultdict(Counter)
     for a in db.execute("SELECT * FROM attempts"):
-        c = sources[a["source"]]
+        c = sources.setdefault(a["source"],Counter())
         c.update(attempts=1,calls=a["calls"],seconds=a["seconds"],success=int(a["outcome"]=="ok"),
                  trips=int(a["outcome"]=="trip"))
         if a["reason"]:
@@ -206,6 +206,12 @@ def build(store,mode):
                  tier1=False,limitations=["未验证全市场历史证券母表、停牌、历史 ST 及退市完整性",
                  "未独立核验历史限价、原始交易日历和全部公司行动，禁止据试采直接开考"])
     summary["check_events"] = suspect
+    if independent and (folder/"repair_cache"/"tier1").exists():
+        from .halt_evidence import load, reconcile_events
+        evidence,hashes=load(folder,ref)
+        summary["suspension_sources"]=hashes
+        summary["classified_events"]=reconcile_events(
+            totals,[(s,d) for s,d,_ in unpriced_events],ref,evidence)
     summary["conflicting_ohlc"] = conflicts
     if mode=="pilot":
         summary["unclassified_calendar_gaps"] = missing

@@ -133,14 +133,12 @@ def coverage(p,ref,tasks):
                 independent=bool(ref),calendar_match=days==p.days)
 
 
-def verify_sources(root,tasks,shards,excluded=()):
-    # Replay normalization on content-addressed raw shards. Do not take the audit flag on trust.
-    by_id=defaultdict(list)
-    for row in shards:
-        by_id[row["task"]].append(row)
+def _verify_batch(args):
+    root,tasks,by_id,excluded=args
     counts=Counter()
     prior={}
-    fingerprint=hashlib.sha256()
+    inputs=[]
+    absent=[]
     for task in tasks:
         s,i=task["symbol"],task["id"]
         tables={}
@@ -151,14 +149,18 @@ def verify_sources(root,tasks,shards,excluded=()):
             raw=safe(root/"raw"/src/f"{i:06d}_{sha}.parquet").read_bytes()
             if digest(raw)!=sha:
                 raise ValueError(f"原始分片哈希异常 {i} {src}")
-            fingerprint.update(f"{i}/{src}/{sha}\n".encode())
-            tables[src]=pq.ParquetFile(io.BytesIO(raw)).read().to_pylist()
+            inputs.append(f"{i}/{src}/{sha}\n".encode())
+            tables[src]=pq.ParquetFile(io.BytesIO(raw)).read(use_threads=False).to_pylist()
         sample_counts=counts if task["kind"]=="stock" and s not in excluded else Counter()
         expected,events=merge(s,tables,sample_counts,prior.get(s))
+        if sample_counts is counts:
+            priced_days={r["date"] for src,rows in tables.items() if src not in ("xdxr","sina_factor") for r in rows}
+            absent.extend(sorted({(s,r["date"]) for r in tables.get("xdxr",[])
+                             if r["date"] not in priced_days and json.loads(r["event"]).get("category")==1}))
         prior[s]=expected[-1] if expected else {"event_factor":None}
         for key,rows in (("canonical",expected),("events",events)):
             f=safe(root/key/f"{i}.parquet")
-            actual=pq.ParquetFile(f).read().to_pylist() if f.exists() else []
+            actual=pq.ParquetFile(f).read(use_threads=False).to_pylist() if f.exists() else []
             if key=="events":
                 def content(values):
                     return sorted((v["symbol"],v["date"],v["source"],v["payload"]) for v in values)
@@ -168,6 +170,40 @@ def verify_sources(root,tasks,shards,excluded=()):
                     all(y.get(k)==v for k,v in x.items()) for x,y in zip(rows,actual))
             if not ok:
                 raise ValueError(f"原始分片与 {key} 不符 {i}")
+    return counts,inputs,absent
+
+
+def verify_sources(root,tasks,shards,excluded=(),unpriced=None):
+    # Replay normalization on content-addressed raw shards. Do not take the audit flag on trust.
+    by_id=defaultdict(list)
+    for row in shards:
+        by_id[row["task"]].append(row)
+    counts=Counter()
+    streams=defaultdict(list)
+    for task in tasks:
+        streams[task["symbol"]].append(task)
+    def batches():
+        for seq in streams.values():
+            yield root,seq,{r["id"]:by_id[r["id"]] for r in seq},excluded
+    from contextlib import nullcontext
+    from concurrent.futures import ProcessPoolExecutor
+    from os import cpu_count
+    files={}
+    manager=ProcessPoolExecutor(max_workers=min(6,cpu_count() or 1)) if len(tasks)>1000 else nullcontext()
+    with manager as pool:
+        results=pool.map(_verify_batch,batches(),chunksize=4) if pool else map(_verify_batch,batches())
+        for n,(partial,inputs,events) in enumerate(results,1):
+            counts.update(partial)
+            if unpriced is not None:
+                unpriced.extend(events)
+            for raw in inputs:
+                files.setdefault(int(raw.split(b"/",1)[0]),[]).append(raw)
+            if n%500==0:
+                print(f"原件与派生数据重放 {n}/{len(streams)} 只",flush=True)
+    fingerprint=hashlib.sha256()
+    for task in tasks:
+        for raw in files.get(task["id"],()):
+            fingerprint.update(raw)
     return dict(counts),fingerprint.hexdigest()
 
 
@@ -215,6 +251,59 @@ def separate_non_equity(p,ref,tasks):
     return [r for r in tasks if r["symbol"]!=code],[code]
 
 
+def apply_scope(p,ref,hits):
+    """In-memory universe only. Exclude before listing and after the final eligible day."""
+    from bisect import bisect_left,bisect_right
+    report=dict(excluded_rows=0,excluded_priced=0,intervals=[],halted_without_bar=0,
+                conflicting_halt_quotes=0)
+    for rec in ref["securities"]:
+        s=rec["symbol"]
+        j=p.ids.get(s)
+        if j is None:
+            continue
+        lo=bisect_left(p.days,rec["list_date"])
+        hi=bisect_right(p.days,rec.get("delist_date") or p.days[-1])
+        contaminated=lo>0 and np.isfinite(p.close[:lo,j]).any()
+        for start,end in ((0,lo),(hi,len(p.days))):
+            if start>=end:
+                continue
+            ix=np.arange(start,end)
+            quotes=ix[np.isfinite(p.close[ix,j])]
+            if len(quotes):
+                priced=int((np.isfinite(p.amount[quotes,j]) & (p.amount[quotes,j]>0)).sum())
+                report["excluded_rows"]+=len(quotes)
+                report["excluded_priced"]+=priced
+                report["intervals"].append(dict(symbol=s,first=p.days[quotes[0]],last=p.days[quotes[-1]],
+                    rows=len(quotes),priced=priced,list_date=rec["list_date"],delist_date=rec.get("delist_date")))
+            for attr in ("op","high","low","close","amount","turn","factor","ref","upper","lower"):
+                if hasattr(p,attr):
+                    getattr(p,attr)[ix,j]=np.nan
+            p.st[ix,j]=-1
+            for flag in ("halt","exit_only","unlimited"):
+                if hasattr(p,flag):
+                    getattr(p,flag)[ix,j]=False
+            for t in ix:
+                action=p.actions.get(t,{}).get(s)
+                if action is not None and not getattr(action,"delist",False):
+                    p.actions[t].pop(s)
+        # Loader may have carried a pre-listing close into the first active session.
+        if contaminated and lo<hi:
+            present=np.flatnonzero(np.isfinite(p.close[lo:hi,j]))
+            stop=lo+present[0]+1 if len(present) else hi
+            p.ref[lo:stop,j]=np.nan
+    days={d:t for t,d in enumerate(p.days)}
+    for s,d in hits:
+        t,j=days.get(d),p.ids.get(s)
+        if t is None or j is None:
+            continue
+        if np.isfinite(p.close[t,j]):
+            report["conflicting_halt_quotes"]+=1
+            continue
+        report["halted_without_bar"]+=int(not p.halt[t,j])
+        p.halt[t,j]=True
+    return report
+
+
 def inspect(p,pit_meta_dir=None):
     dataset=p.quality["dataset"]
     root=safe(BASE/dataset)
@@ -234,12 +323,23 @@ def inspect(p,pit_meta_dir=None):
     if pit_meta_dir:
         from .pit import attach
         attach(p,pit_meta_dir)
+    scope=None
+    if ref and dataset=="full":
+        from ..halt_evidence import load as load_halts,reconcile_events
+        hits,halt_hashes=load_halts(root,ref)
+        scope=apply_scope(p,ref,hits)
     cov=coverage(p,ref,scoped)
+    if scope is not None:
+        cov["lifecycle_review"]=scope
     if excluded:
         cov["out_of_scope_cdr"]=excluded
     indices={s:bool(all(np.all(np.isfinite(v)&(v>0)) for v in (p.index[s],p.index_open[s])))
              for s in INDICES}
-    counts,raw_hash=verify_sources(root,tasks,shards,excluded)
+    absent=[]
+    counts,raw_hash=verify_sources(root,tasks,shards,excluded,absent)
+    if scope is not None:
+        classified=reconcile_events(counts,absent,ref,hits)
+        cov["event_review"]=classified
     agreement=counts.get("agree",0)/counts["overlap"] if counts.get("overlap") else None
     observed=np.isfinite(p.close)
     bad=int((observed&~(np.isfinite(p.factor)&(p.factor>0))).sum())
@@ -251,6 +351,8 @@ def inspect(p,pit_meta_dir=None):
         return digest(json.dumps(v,sort_keys=True,allow_nan=False).encode())
     inputs=dict(prices_events=p.quality["hash"],audit=digest(audit),raw=raw_hash,
                 manifest=fingerprint([tasks,shards]),reference=fingerprint(ref))
+    if scope is not None:
+        inputs["suspension_sources"]=halt_hashes
     if pit_meta_dir:
         inputs["pit_meta"]=p.quality["pit_meta"]
     return dict(schema=1,dataset=dataset,snapshot_sha256=fingerprint(inputs),inputs=inputs,

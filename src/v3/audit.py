@@ -64,6 +64,9 @@ def merge(symbol, tables, counts, prior=None):
     for d in sorted(by_day):
         obs = by_day[d]
         order = [s for s in ("tencent","eastmoney","sohu","sina","tdx","tushare","baostock","sina_history","csi","eastmoney_check") if s in obs]
+        order.extend(sorted(s for s in obs if s.startswith("moneytree_")))
+        if sum(s.startswith("moneytree_") for s in order)>1:
+            raise ValueError(f"重复成交额证据 {symbol} {d}")
         src = order[0]
         first = obs[src]
         match = all(abs(first[k]-row[k]) <= .01001 for k in ("open","high","low","close")
