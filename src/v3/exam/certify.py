@@ -328,6 +328,16 @@ def inspect(p,pit_meta_dir=None):
         from ..halt_evidence import load as load_halts,reconcile_events
         hits,halt_hashes=load_halts(root,ref)
         scope=apply_scope(p,ref,hits)
+    absent=[]
+    counts,raw_hash=verify_sources(root,tasks,shards,excluded,absent)
+    evidence=None
+    if scope is not None:
+        from ..holding_evidence import install
+        evidence=install(root,p,ref,raw_hash)
+        if evidence:
+            for s,d in evidence["halts"]:
+                hits.setdefault((s,d),"holding_evidence/"+s[:6]+"_stop+resume")
+            scope["halted_without_bar"]+=evidence["additional_halts"]
     cov=coverage(p,ref,scoped)
     if scope is not None:
         cov["lifecycle_review"]=scope
@@ -335,8 +345,6 @@ def inspect(p,pit_meta_dir=None):
         cov["out_of_scope_cdr"]=excluded
     indices={s:bool(all(np.all(np.isfinite(v)&(v>0)) for v in (p.index[s],p.index_open[s])))
              for s in INDICES}
-    absent=[]
-    counts,raw_hash=verify_sources(root,tasks,shards,excluded,absent)
     if scope is not None:
         classified=reconcile_events(counts,absent,ref,hits)
         cov["event_review"]=classified
@@ -353,6 +361,8 @@ def inspect(p,pit_meta_dir=None):
                 manifest=fingerprint([tasks,shards]),reference=fingerprint(ref))
     if scope is not None:
         inputs["suspension_sources"]=halt_hashes
+        if evidence:
+            inputs["holding_evidence"]=evidence
     if pit_meta_dir:
         inputs["pit_meta"]=p.quality["pit_meta"]
     return dict(schema=1,dataset=dataset,snapshot_sha256=fingerprint(inputs),inputs=inputs,
@@ -392,9 +402,19 @@ def holding_errors(p,book,detail=None):
     for order in book.trades:
         if order["status"]=="filled":
             fills[order["day"]].add(order["symbol"])
+    frozen=set()
+    if getattr(p,"terminal_evidence",None):
+        from ..holding_evidence import frozen_proof
+        frozen,invalid=frozen_proof(p,book,fills,start)
+        for day,s in invalid:
+            problems["terminal_custody"]+=1
+            if detail is not None:
+                detail.add((day,s,"摘牌冻结权益链不一致"))
     for t,row in enumerate(book.daily,start):
         for s in set(row["holdings"])|fills[row["date"]]:
             j=p.ids[s]
+            if (row["date"],s) in frozen:
+                continue  # quantity, mark, no fills, delisting and custody verified above
             if not p.halt[t,j] and not (np.isfinite(p.close[t,j]) and p.close[t,j]>0):
                 problems["unpriced"]+=1
                 if detail is not None:
