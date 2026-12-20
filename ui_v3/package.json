@@ -5,6 +5,7 @@
   "scripts": {
     "offline": "node start.mjs offline",
     "live": "node start.mjs live",
+    "etf": "node start.mjs etf",
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build",

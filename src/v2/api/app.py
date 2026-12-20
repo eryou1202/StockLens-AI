@@ -13,6 +13,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import schema as s, views
 from ...v3.api.router import router as research_api
+from ...v3.api.etf_board import router as etf_api
 from ..data_hub.parquet_store import ROOT, Store
 from ..data_hub.symbol_registry import Registry
 from ..ui_app import portfolio_store as ledger
@@ -172,3 +173,4 @@ def status(job_id: str) -> s.Job:
 
 app.include_router(api)
 app.include_router(research_api)
+app.include_router(etf_api)

@@ -9,7 +9,7 @@ import json
 import pyarrow as pa
 import pyarrow.parquet as pq
 from .harvest import DATA, TZ, SOURCES, atomic, digest, parquet, safe, cutoff, plan
-from .audit import merge
+from .audit import merge,carry
 
 FIELDS = ("amount","turn","volume","adj_factor","qfq_close","event","is_st")
 
@@ -43,7 +43,8 @@ def progress(n,total,start):
 
 def _scan_symbol(job):
     """One chronological stream per security. Workers never open SQLite."""
-    folder,batch=job
+    folder,batch,*source=job
+    raw_root=source[0] if source else folder
     prior={}
     last_date=None
     result=[]
@@ -54,7 +55,7 @@ def _scan_symbol(job):
         tables = {}
         for r in records:
             src = r["source"]
-            f = safe(folder/"raw"/src/f"{t['id']:06}_{r['sha']}.parquet")
+            f = safe(raw_root/"raw"/src/f"{t['id']:06}_{r['sha']}.parquet")
             buf=f.read_bytes()
             if sha256(buf).hexdigest()!=r["sha"]:
                 raise ValueError("bad raw hash, use --resume: "+str(f))
@@ -82,7 +83,7 @@ def _scan_symbol(job):
             raise ValueError(f'duplicate day {sym}')
         if data:
             last_date=data[-1]['date']
-            prior[sym] = data[-1]
+            prior[sym] = carry(data,events)
         elif t["kind"]=="stock":
             prior[sym] = {"event_factor":None}
 
@@ -102,11 +103,11 @@ def _scan_symbol(job):
     return result
 
 
-def _scan(folder,tasks,shards,mode):
+def _scan(folder,tasks,shards,mode,raw_root=None):
     streams=defaultdict(list)
     for t in tasks:
         streams[t["symbol"]].append((dict(t),[dict(r) for r in shards[t["id"]]]))
-    jobs=((folder,batch) for batch in streams.values())
+    jobs=((folder,batch,raw_root or folder) for batch in streams.values())
     if mode=="full" and len(tasks)>1000:
         workers=min(6,os.cpu_count() or 1)
         print(f"按证券分为 {workers} 个审计进程，年间因子按时间顺序传递",flush=True)
@@ -158,7 +159,8 @@ def build(store,mode):
     for r in db.execute("SELECT task,source,sha FROM shards WHERE status='ok' ORDER BY task,source"):
         shards[r["task"]].append(r)
     unpriced_events=[]
-    for n,result in enumerate(_scan(folder,tasks,shards,mode),1):
+    raw_root=getattr(store,"raw_root",folder)
+    for n,result in enumerate(_scan(folder,tasks,shards,mode,raw_root),1):
         t,dates,event_count,stats,counts,nonnull,suspects,problems,unpriced=result
         sym=t["symbol"]
         for name,c in stats.items():
@@ -206,9 +208,10 @@ def build(store,mode):
                  tier1=False,limitations=["未验证全市场历史证券母表、停牌、历史 ST 及退市完整性",
                  "未独立核验历史限价、原始交易日历和全部公司行动，禁止据试采直接开考"])
     summary["check_events"] = suspect
-    if independent and (folder/"repair_cache"/"tier1").exists():
+    if independent and (raw_root/"repair_cache"/"tier1").exists():
         from .halt_evidence import load, reconcile_events
-        evidence,hashes=load(folder,ref)
+        evidence,hashes=load(raw_root,ref)
+        summary["factor_policy"]="causal-v1"
         summary["suspension_sources"]=hashes
         summary["classified_events"]=reconcile_events(
             totals,[(s,d) for s,d,_ in unpriced_events],ref,evidence)

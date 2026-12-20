@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   LayoutDashboard,
+  ChartNoAxesCombined,
   Wallet,
   FlaskConical,
   CandlestickChart,
@@ -31,10 +32,11 @@ import './product.css'
 import Lab from './Lab'
 import Stock from './Stock'
 import Data from './Data'
+import EtfBoard from './EtfBoard'
 
-const pages = ['今日行动', '我的实盘与自选', '选股与行情透视', '策略实验室', '数据中心']
-const icons = [LayoutDashboard, Wallet, CandlestickChart, FlaskConical, Database]
-const slugs = ['today', 'ledger', 'stock', 'lab', 'data']
+const pages = ['今日行动', '我的实盘与自选', '选股与行情透视', '策略实验室', '数据中心', 'ETF 实盘看板']
+const icons = [LayoutDashboard, Wallet, CandlestickChart, FlaskConical, Database, ChartNoAxesCombined]
+const slugs = ['today', 'ledger', 'stock', 'lab', 'data', 'etf']
 function locationId() {
   return Math.max(0, slugs.indexOf(location.hash.slice(1).split('/')[0]))
 }
@@ -211,6 +213,7 @@ function App() {
             <nav>
               <div className="nav-label">日常决策</div>
               {pages.map((p, i) => i < 3 && navItem(p, i))}
+              {navItem(pages[5], 5)}
               <button
                 className="research-toggle"
                 aria-expanded={nav.showResearch}
@@ -223,7 +226,7 @@ function App() {
                 <ChevronDown size={15} />
               </button>
               <div className="research-links" data-open={nav.showResearch} inert={!nav.showResearch}>
-                {pages.map((p, i) => i >= 3 && navItem(p, i))}
+                {pages.map((p, i) => (i === 3 || i === 4) && navItem(p, i))}
               </div>
             </nav>
             <div className="aside-foot">
@@ -256,7 +259,7 @@ function App() {
               <kbd>Ctrl K</kbd>
             </button>
             <div className="grow" />
-            <label className="capital row">
+            {id !== 5 && <label className="capital row">
               本金
               <select value={capital} onChange={(e) => setCapital(+e.target.value)}>
                 {[100000, 200000, 300000].map((n) => (
@@ -265,7 +268,7 @@ function App() {
                   </option>
                 ))}
               </select>
-            </label>
+            </label>}
             <Seg
               items={['简洁模式', '专业模式']}
               value={pro ? '专业模式' : '简洁模式'}
@@ -314,6 +317,7 @@ function App() {
             </button>
           </header>
           <main>
+            {id === 5 ? <EtfBoard offline={session.offline} connect={() => changeSource(false)} /> : <>
             <div className="between page-title">
               <div className="row">
                 <h1>{pages[id]}</h1>
@@ -352,6 +356,7 @@ function App() {
                 <Data />
               )}
             </div>
+            </>}
           </main>
           {drawer && (
             <Modal drawer close={close}>

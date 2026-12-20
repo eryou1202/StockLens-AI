@@ -11,7 +11,7 @@ import numpy as np
 import pyarrow.parquet as pq
 
 from .data import BASE, INDICES
-from ..audit import merge
+from ..audit import merge,carry
 
 
 def board(symbol):
@@ -134,7 +134,8 @@ def coverage(p,ref,tasks):
 
 
 def _verify_batch(args):
-    root,tasks,by_id,excluded=args
+    root,tasks,by_id,excluded,*options=args
+    raw_root,legacy=options or (root,False)
     counts=Counter()
     prior={}
     inputs=[]
@@ -146,18 +147,18 @@ def _verify_batch(args):
             src,sha=row["source"],row["sha"]
             if not re.fullmatch("[a-z0-9_]+",src) or not re.fullmatch("[a-f0-9]{64}",sha):
                 raise ValueError("invalid shard name")
-            raw=safe(root/"raw"/src/f"{i:06d}_{sha}.parquet").read_bytes()
+            raw=safe(raw_root/"raw"/src/f"{i:06d}_{sha}.parquet").read_bytes()
             if digest(raw)!=sha:
                 raise ValueError(f"原始分片哈希异常 {i} {src}")
             inputs.append(f"{i}/{src}/{sha}\n".encode())
             tables[src]=pq.ParquetFile(io.BytesIO(raw)).read(use_threads=False).to_pylist()
         sample_counts=counts if task["kind"]=="stock" and s not in excluded else Counter()
-        expected,events=merge(s,tables,sample_counts,prior.get(s))
+        expected,events=merge(s,tables,sample_counts,prior.get(s),legacy=legacy)
         if sample_counts is counts:
             priced_days={r["date"] for src,rows in tables.items() if src not in ("xdxr","sina_factor") for r in rows}
             absent.extend(sorted({(s,r["date"]) for r in tables.get("xdxr",[])
                              if r["date"] not in priced_days and json.loads(r["event"]).get("category")==1}))
-        prior[s]=expected[-1] if expected else {"event_factor":None}
+        prior[s]=(expected[-1] if expected else {"event_factor":None}) if legacy else carry(expected,events)
         for key,rows in (("canonical",expected),("events",events)):
             f=safe(root/key/f"{i}.parquet")
             actual=pq.ParquetFile(f).read(use_threads=False).to_pylist() if f.exists() else []
@@ -173,7 +174,7 @@ def _verify_batch(args):
     return counts,inputs,absent
 
 
-def verify_sources(root,tasks,shards,excluded=(),unpriced=None):
+def verify_sources(root,tasks,shards,excluded=(),unpriced=None,*,raw_root=None,legacy=False):
     # Replay normalization on content-addressed raw shards. Do not take the audit flag on trust.
     by_id=defaultdict(list)
     for row in shards:
@@ -184,7 +185,7 @@ def verify_sources(root,tasks,shards,excluded=(),unpriced=None):
         streams[task["symbol"]].append(task)
     def batches():
         for seq in streams.values():
-            yield root,seq,{r["id"]:by_id[r["id"]] for r in seq},excluded
+            yield root,seq,{r["id"]:by_id[r["id"]] for r in seq},excluded,raw_root or root,legacy
     from contextlib import nullcontext
     from concurrent.futures import ProcessPoolExecutor
     from os import cpu_count
@@ -329,7 +330,11 @@ def inspect(p,pit_meta_dir=None):
         hits,halt_hashes=load_halts(root,ref)
         scope=apply_scope(p,ref,hits)
     absent=[]
-    counts,raw_hash=verify_sources(root,tasks,shards,excluded,absent)
+    from ..holding_evidence import PRICES
+    if p.quality.get("hash")==PRICES:
+        counts,raw_hash=verify_sources(root,tasks,shards,excluded,absent,legacy=True)
+    else:
+        counts,raw_hash=verify_sources(root,tasks,shards,excluded,absent)
     evidence=None
     if scope is not None:
         from ..holding_evidence import install

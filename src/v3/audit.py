@@ -29,7 +29,18 @@ def event_match(tx, x):
             abs(shares-(x.get("songzhuangu") or 0)) < .001 and not x.get("peigu"))
 
 
-def merge(symbol, tables, counts, prior=None):
+def carry(rows,events):
+    """A trailing unpriced action invalidates the NEXT shard, never the last quote."""
+    if not rows:
+        return {"event_factor":None}
+    last=rows[-1]
+    if any(e["source"]=="xdxr" and e["date"]>last["date"] and
+           json.loads(e["payload"]).get("category")==1 for e in events):
+        return dict(last,event_factor=None)
+    return last
+
+
+def merge(symbol, tables, counts, prior=None,*,legacy=False):
     by_day = defaultdict(dict)
     events = defaultdict(list)
     factors = {}
@@ -57,11 +68,15 @@ def merge(symbol, tables, counts, prior=None):
     off_calendar = {d for d,values in events.items() if d not in by_day and
                     any(s=="xdxr" and v.get("category")==1 for s,v in values)}
     counts["off_calendar_events"] += len(off_calendar)
-    if "xdxr" not in tables or off_calendar:
+    # legacy only replays sealed v1 derived files against their original hashes.
+    if "xdxr" not in tables or (legacy and off_calendar):
         factor = None
+    first_gap=min(off_calendar,default=None)
     changes=sorted(factors.items(), reverse=True)
     divisor=None
     for d in sorted(by_day):
+        if first_gap and d>=first_gap:
+            factor=None
         obs = by_day[d]
         order = [s for s in ("tencent","eastmoney","sohu","sina","tdx","tushare","baostock","sina_history","csi","eastmoney_check") if s in obs]
         order.extend(sorted(s for s in obs if s.startswith("moneytree_")))

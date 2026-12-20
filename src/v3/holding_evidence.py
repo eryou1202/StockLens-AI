@@ -141,6 +141,11 @@ def restore_chain(root,p,s,terms):
 def install(root,p,ref,raw_hash):
     if p.quality.get("hash")!=PRICES:
         return None
+    return _install_verified(root,p,ref,raw_hash)
+
+
+def _install_verified(root,p,ref,raw_hash):
+    """Caller verifies the derived snapshot. Notices and raw hashes remain mandatory."""
     check(raw_hash==RAW and ref["sessions"]==p.days,"snapshot")
     verified_files(root.parent/"holding_review/notices")
     events={s:restore_chain(root,p,s,v) for s,v in TERMS.items()}
