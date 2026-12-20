@@ -36,7 +36,7 @@ export default function Screen() {
         <div className="between wrap">
           <h2>
             <SlidersHorizontal />
-            多路线选股
+            {session.first.dataset === 'full' ? '全量行情透视' : '多路线选股'}
             <span className="count">
               {ranked.length} / {rows.length}
             </span>
@@ -55,6 +55,7 @@ export default function Screen() {
           />
           <select
             aria-label="看多路线数"
+            disabled={session.first.dataset === 'full'}
             value={c.minVotes}
             onChange={(e) => filter({ minVotes: +e.target.value })}
           >
@@ -67,6 +68,7 @@ export default function Screen() {
           </select>
           <select
             aria-label="路线看多"
+            disabled={session.first.dataset === 'full'}
             value={c.positive}
             onChange={(e) => filter({ positive: e.target.value as Criteria['positive'] })}
           >
@@ -77,11 +79,7 @@ export default function Screen() {
               </option>
             ))}
           </select>
-          <select
-            aria-label="成交额"
-            value={c.liquidity}
-            onChange={(e) => filter({ liquidity: +e.target.value })}
-          >
+          <select aria-label="成交额" value={c.liquidity} onChange={(e) => filter({ liquidity: +e.target.value })}>
             <option value={0}>日均成交额</option>
             {[0.5, 1, 3, 5, 10].map((n) => (
               <option key={n} value={n * 1e8}>
@@ -117,7 +115,9 @@ export default function Screen() {
           </button>
         </div>
         <div className="muted note">
-          看多表示当日路线分数大于零。停用或缺分不计入分母。综合分是有效路线各自排名百分位的平均值，非上涨概率。
+          {session.first.dataset === 'full'
+            ? '含历史退市证券，缺价或停牌不补价。无有效股票推荐，已停用共振筛选。'
+            : '看多表示当日路线分数大于零。停用或缺分不计入分母。综合分是有效路线各自排名百分位的平均值，非上涨概率。'}
           {pro && ' 涨跌幅与 ATR% 使用可核验的前复权价，日均额取近 20 日。点击路线表头按原始评分排序。'}
         </div>
       </section>

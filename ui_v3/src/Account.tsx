@@ -134,7 +134,7 @@ export function Example() {
     </button>
   )
 }
-function Watchlist() {
+export function Watchlist() {
   const { book, quotes, save } = usePersonalBook()
   const stars = Object.entries(book.stars)
   return (

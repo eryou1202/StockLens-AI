@@ -196,11 +196,9 @@ function Replay({ c }: { c: S['Comparison'] }) {
           <table>
             <thead>
               <tr>
-                {['日期', '代码', '方向', '状态', '原因', '股数', '价格', '佣金', '过户费', '印花税'].map(
-                  (h) => (
-                    <th key={h}>{h}</th>
-                  ),
-                )}
+                {['日期', '代码', '方向', '状态', '原因', '股数', '价格', '佣金', '过户费', '印花税'].map((h) => (
+                  <th key={h}>{h}</th>
+                ))}
               </tr>
             </thead>
             <tbody>
@@ -234,14 +232,72 @@ function Replay({ c }: { c: S['Comparison'] }) {
           <ChevronLeft size={16} />
         </button>
         {page + 1} / {pages}
-        <button
-          className="icon"
-          title="下一页"
-          disabled={!data || page + 1 >= pages}
-          onClick={() => go(page + 1)}
-        >
+        <button className="icon" title="下一页" disabled={!data || page + 1 >= pages} onClick={() => go(page + 1)}>
           <ChevronRight size={16} />
         </button>
+      </div>
+    </section>
+  )
+}
+function ArchiveYears() {
+  const { session, capital, policy } = useDesk()
+  type Paper = Record<string, Record<string, { net: number; mdd: number; end: string }>>
+  const [value, set] = useState<{ key: string; data?: Paper }>()
+  const key = [session.first.run_id, capital, policy].join('/')
+  useEffect(() => {
+    const ac = new AbortController()
+    const args = new URLSearchParams({ run_id: session.first.run_id, execution: policy, capital: String(capital) })
+    fetch('/api/v3/release/lab-years?' + args, { signal: ac.signal })
+      .then(async (r) => {
+        if (!r.ok) throw Error()
+        const d = await r.json()
+        if (d.run_id !== session.first.run_id) throw Error()
+        if (!ac.signal.aborted) set({ key, data: d.years })
+      })
+      .catch(() => {
+        if (!ac.signal.aborted) set({ key })
+      })
+    return () => ac.abort()
+  }, [session, capital, policy, key])
+  if (value?.key !== key || !value?.data) return <p>{value?.key === key ? '年度账本未就绪' : '读取逐年账本…'}</p>
+  const years = value.data
+  return (
+    <section className="panel block-panel archive-years">
+      <h2>历史研究归档 · 逐年收益 / 最大回撤</h2>
+      <p className="note muted">旧账本收盘净值，回撤每年重置。B 独立选股已封存，以下结果不参与推荐。</p>
+      <div className="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>年份</th>
+              {routes.map((r) => (
+                <th key={r}>路线 {r}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {Object.keys(years.A).map((y) => (
+              <tr key={y}>
+                <td>{y === session.first.as_of.slice(0, 4) ? '截至 ' + session.first.as_of : y}</td>
+                {routes.map((r) => {
+                  const x = years[r][y]
+                  return (
+                    <td key={r}>
+                      {x ? (
+                        <>
+                          <span className={tone(x.net)}>{pct(x.net)}</span> /{' '}
+                          <span className="amber">{pct(x.mdd)}</span>
+                        </>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </section>
   )
@@ -279,6 +335,7 @@ export default function Lab() {
               <Slot c={row} key={row.route} />
             ))}
           </div>
+          {query.data.dataset === 'full' && <ArchiveYears />}
           <Curves rows={rows} />
           <section className="panel block-panel">
             <div className="between wrap">

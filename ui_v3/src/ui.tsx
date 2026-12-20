@@ -176,12 +176,14 @@ export function Pending({ error, retry }: { error?: string; retry: () => void })
 }
 
 export function Modal({
+  label,
   close,
   children,
   drawer = false,
 }: {
   close: () => void
   children: ReactNode
+  label?: string
   drawer?: boolean
 }) {
   const root = useRef<HTMLDivElement>(null)
@@ -225,7 +227,7 @@ export function Modal({
         className={drawer ? 'drawer' : 'command'}
         ref={root}
         role="dialog"
-        aria-label={drawer ? '个股透视' : '全局命令'}
+        aria-label={label?? (drawer ? '个股透视' : '全局命令')}
         aria-modal
       >
         <button className="icon close" aria-label="关闭" onClick={close}>

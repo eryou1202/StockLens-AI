@@ -11,15 +11,17 @@ import {
   Layers,
   ShieldCheck,
 } from 'lucide-react'
-import { num, pct } from './ui'
-import { allocate, colors, curve, labels } from './etf'
+import { num, pct, useDesk } from './ui'
+import { colors, curve, labels, type allocate } from './etf'
+import { call } from './ops'
 import type { Board, WindowKey } from './etf'
 import './etf.css'
 
 const phase: Record<string, string> = { warm: '预热期', walk: '走查期', partial: '残年' }
 const signed = (x: number) => (x > 0 ? '+' : '') + pct(x)
 const tone = (x: number) => (x > 0 ? 'et-up' : x < 0 ? 'et-down' : '')
-const short = (k: string) => (k === 'Twin' ? 'Static Twin' : k)
+const short = (k: string) =>
+  ['Twin', 'Regime_3Gear', 'Bull_Offense', 'Mix50', 'Matched'].includes(k) ? labels[k] : k
 const tabs = { global: '含跨境', ex513500: '仅去 513500', domestic: '纯国内' }
 const fees = { base: '万三 · 最低 5 元', no_floor: '万三免五', double: '双倍滑点' }
 function Switch({
@@ -49,7 +51,13 @@ function Spark({ values, color }: { values: number[]; color: string }) {
     .join(' ')
   return (
     <svg aria-hidden viewBox="0 0 130 32" preserveAspectRatio="none">
-      <polyline points={coords} fill="none" stroke={color} strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      <polyline
+        points={coords}
+        fill="none"
+        stroke={color}
+        strokeWidth="1.5"
+        vectorEffect="non-scaling-stroke"
+      />
     </svg>
   )
 }
@@ -88,7 +96,7 @@ function Matrix({ d, focus, set }: { d: Board; focus: string; set: (k: string) =
             {years[0]} – {years.at(-1)}
           </span>
         </h2>
-        <Switch items={{ both: '收益与回撤', net: '五组收益', mdd: '五组回撤' }} value={view} set={show} />
+        <Switch items={{ both: '收益与回撤', net: '全部收益', mdd: '全部回撤' }} value={view} set={show} />
       </div>
       <div className="et-key">
         {view === 'both' ? (
@@ -139,7 +147,9 @@ function Matrix({ d, focus, set }: { d: Board; focus: string; set: (k: string) =
               y="7"
               height="218"
               width={step}
-              fill={hover === i ? 'var(--hover)' : item.yearly[y].phase === 'walk' ? 'var(--wash)' : 'transparent'}
+              fill={
+                hover === i ? 'var(--hover)' : item.yearly[y].phase === 'walk' ? 'var(--wash)' : 'transparent'
+              }
               opacity={hover === i ? 1 : 0.45}
             />
           ))}
@@ -161,7 +171,7 @@ function Matrix({ d, focus, set }: { d: Board; focus: string; set: (k: string) =
           {series.map((values, i) => (
             <g key={i}>
               {values.map((v, j) => {
-                const width = view === 'both' ? 22 : 12
+                const width = view === 'both' ? 22 : Math.min(12, step / names.length - 4)
                 const x = X(i) + (j - (values.length - 1) / 2) * (width + 3)
                 const c =
                   view === 'both'
@@ -300,7 +310,7 @@ function Matrix({ d, focus, set }: { d: Board; focus: string; set: (k: string) =
 }
 
 function Curves({ d, win }: { d: Board; win: WindowKey }) {
-  const [keys, choose] = useState(d.strategies),
+  const [keys, choose] = useState(d.strategies.slice(0, 5)),
     [at, move] = useState(-1)
   const data = useMemo(() => Object.fromEntries(d.strategies.map((k) => [k, curve(d, k, win)])), [d, win])
   const dates = data[keys[0]],
@@ -309,7 +319,10 @@ function Curves({ d, win }: { d: Board; win: WindowKey }) {
   const navs = keys.flatMap((k) => data[k].map((p) => p.nav))
   const max = Math.ceil(Math.max(...navs) / 10000),
     min = Math.floor(Math.min(...navs) / 10000)
-  const depth = Math.max(0.01, Math.ceil(-Math.min(...keys.flatMap((k) => data[k].map((p) => p.dd))) * 100) / 100)
+  const depth = Math.max(
+    0.01,
+    Math.ceil(-Math.min(...keys.flatMap((k) => data[k].map((p) => p.dd))) * 100) / 100,
+  )
   const y = (v: number, dd: boolean) =>
     dd ? 244 - (v / depth) * 83 : 195 - ((v / 10000 - min) * 174) / (max - min || 1)
   const active = dates[at]
@@ -329,7 +342,7 @@ function Curves({ d, win }: { d: Board; win: WindowKey }) {
             <button
               key={k}
               aria-pressed={on}
-              disabled={on && keys.length <= 2}
+              disabled={on ? keys.length <= 2 : keys.length >= 5}
               onClick={() => choose(on ? keys.filter((z) => z !== k) : [...keys, k])}
             >
               <i style={{ background: on ? colors[k] : 'var(--track)' }}>{on && <Check size={12} />}</i>
@@ -390,7 +403,9 @@ function Curves({ d, win }: { d: Board; win: WindowKey }) {
               </text>
             )
           })}
-          {active && <line x1={x(at)} x2={x(at)} y1="10" y2="328" stroke="var(--muted)" strokeDasharray="3 3" />}
+          {active && (
+            <line x1={x(at)} x2={x(at)} y1="10" y2="328" stroke="var(--muted)" strokeDasharray="3 3" />
+          )}
         </svg>
         {active && (
           <div
@@ -420,7 +435,36 @@ function Calc({ d, focus, set }: { d: Board; focus: string; set: (v: string) => 
   const item = d.items[focus],
     money = Number(amount)
   const valid = money > 0 && Number.isSafeInteger(Math.round(money * 100))
-  const a = allocate(d, focus, valid ? money : 0, units)
+  const token = JSON.stringify([amount, focus, d.study, d.fee, d.region, units])
+  const [reply, setReply] = useState<{ token: string; value?: ReturnType<typeof allocate> }>()
+  useEffect(() => {
+    if (!valid) return
+    let live = true
+    const timeout = setTimeout(
+      () =>
+        call<ReturnType<typeof allocate>>('allocation', {
+          amount,
+          units,
+          focus,
+          study: d.study,
+          fee: d.fee,
+          region: d.region,
+          release: d.release_id,
+        })
+          .then((value) => {
+            if (live) setReply({ token, value })
+          })
+          .catch(() => {
+            if (live) setReply({ token })
+          }),
+      180,
+    )
+    return () => {
+      live = false
+      clearTimeout(timeout)
+    }
+  }, [token, d])
+  const a = reply?.token === token ? reply.value : undefined
   return (
     <section className="et-panel">
       <div className="et-bar">
@@ -455,10 +499,10 @@ function Calc({ d, focus, set }: { d: Board; focus: string; set: (v: string) => 
           </select>
         </label>
         <div>
-          建仓后预计现金<b>{valid ? '¥ ' + num(a.cash / 100) : '—'}</b>
+          建仓后预计现金<b>{valid && a ? '¥ ' + num(a.cash / 100) : '—'}</b>
         </div>
         <div>
-          建仓摩擦估算<b>{valid ? '¥ ' + num(a.fees / 100) : '—'}</b>
+          建仓摩擦估算<b>{valid && a ? '¥ ' + num(a.fees / 100) : '—'}</b>
         </div>
         <button className="et-link" onClick={() => edit({})}>
           清空持有份额
@@ -466,6 +510,8 @@ function Calc({ d, focus, set }: { d: Board; focus: string; set: (v: string) => 
       </div>
       {!valid ? (
         <p className="et-dd">请输入有效正数本金</p>
+      ) : !a ? (
+        <p className="et-hint">{reply?.token === token ? '试算暂不可用' : '正在核算整手与费用…'}</p>
       ) : (
         <>
           <p className="et-hint">
@@ -542,10 +588,12 @@ function Calc({ d, focus, set }: { d: Board; focus: string; set: (v: string) => 
 }
 
 export default function EtfBoard({ offline, connect }: { offline: boolean; connect: () => void }) {
+  const { session } = useDesk()
+  const [study, switchStudy] = useState('stage3')
   const [region, setRegion] = useState('global'),
     [fee, setFee] = useState('base'),
     [win, windowKey] = useState<WindowKey>('walk')
-  const [selection, set] = useState(''),
+  const [selection, set] = useState('B1_Smart'),
     [d, load] = useState<Board>(),
     [error, fail] = useState(''),
     [reload, retry] = useState(0)
@@ -553,7 +601,12 @@ export default function EtfBoard({ offline, connect }: { offline: boolean; conne
     if (offline) return
     const abort = new AbortController()
     fail('')
-    fetch('/api/v3/etf-board?' + new URLSearchParams({ region, fee }), { signal: abort.signal })
+    fetch(
+      '/api/v3/etf-board?' + new URLSearchParams({ region, fee, study, release_id: session.first.run_id }),
+      {
+        signal: abort.signal,
+      },
+    )
       .then(async (res) => {
         if (!res.ok) throw Error()
         return (await res.json()) as Board
@@ -565,7 +618,7 @@ export default function EtfBoard({ offline, connect }: { offline: boolean; conne
         if (!abort.signal.aborted) fail('无法读取已校验的 ETF 快照，请检查本机服务。')
       })
     return () => abort.abort()
-  }, [offline, region, fee, reload])
+  }, [offline, region, fee, reload, study, session])
   if (offline || error)
     return (
       <section className="et-panel">
@@ -577,11 +630,11 @@ export default function EtfBoard({ offline, connect }: { offline: boolean; conne
       </section>
     )
   if (!d) return <div role="status">正在读取 ETF 研究记录…</div>
-  const focus = selection || d.strategies[0],
-    busy = d.region !== region || d.fee !== fee
+  const focus = d.items[selection] ? selection : d.strategies[0],
+    busy = d.region !== region || d.fee !== fee || d.study !== study
   const alt = d.fee !== 'base' || d.region !== 'global'
   return (
-    <div className="et-page" aria-busy={busy}>
+    <div className="et-page" data-study={d.study} aria-busy={busy}>
       <div className="et-bar et-head">
         <div>
           <h1>
@@ -602,6 +655,14 @@ export default function EtfBoard({ offline, connect }: { offline: boolean; conne
         />
       </div>
       <div className="et-bar et-filters">
+        <Switch
+          value={study}
+          items={{ stage3: '三档风控', stage25: '原配置对照' }}
+          set={(v) => {
+            switchStudy(v)
+            set('B1_Smart')
+          }}
+        />
         <div>
           <Layers size={16} />
           压力对照
@@ -620,7 +681,42 @@ export default function EtfBoard({ offline, connect }: { offline: boolean; conne
         </a>
       </div>
       {alt && (
-        <small className="et-dd">压力场景只做敏感性对照，统计徽章始终采用含跨境、保守费率的正式走查结论。</small>
+        <small className="et-dd">
+          压力场景只做敏感性对照，统计徽章始终采用含跨境、保守费率的正式走查结论。
+        </small>
+      )}
+      {d.gear && (
+        <div className="gear-strip">
+          <div>
+            <b>三档目标 · {d.gear.day}</b>
+            <small>季末计划，非当前持仓</small>
+          </div>
+          <div>
+            <div className="gear-track">
+              {d.gear.allocation.map((v, i) => (
+                <i
+                  key={i}
+                  style={{ width: pct(v, 5), background: colors[['B0', 'B1_Smart', 'Bull_Offense'][i]] }}
+                />
+              ))}
+            </div>
+            <div className="gear-weights">
+              {d.gear.allocation.map((v, i) => (
+                <span key={i}>
+                  {['防守', '均衡', '进攻'][i]} {pct(v, 1)}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div>
+            <small>当时市场宽度</small>
+            <b>{d.gear.ready ? pct(d.gear.W) : '数据不足'}</b>
+          </div>
+          <div>
+            <small>均衡组合 60 日波动</small>
+            <b>{pct(d.gear.vol)}</b>
+          </div>
+        </div>
       )}
       <div className="et-cards">
         {d.strategies.map((k) => {
@@ -654,8 +750,15 @@ export default function EtfBoard({ offline, connect }: { offline: boolean; conne
           )
         })}
       </div>
-      <Matrix d={d} focus={focus} set={set} />
-      <Curves d={d} win={win} />
+      {d.study === 'stage3' && (
+        <small>
+          三档切换 Regime_3Gear · 牛市进攻 Bull_Offense ·
+          固定混合为均衡与进攻各半。同权益预算匹配季度目标，实际仓位会因整手和调仓门槛偏离。B1_Smart
+          沿用上轮研究候选状态。
+        </small>
+      )}
+      <Matrix key={'m' + d.run} d={d} focus={focus} set={set} />
+      <Curves key={'c' + d.run} d={d} win={win} />
       <Calc d={d} focus={focus} set={set} />
       <details className="et-panel">
         <summary>
@@ -663,7 +766,8 @@ export default function EtfBoard({ offline, connect }: { offline: boolean; conne
           统计裁决与上轮快照 <ChevronDown size={16} />
         </summary>
         <p className="et-hint">
-          正式走查窗 · 含跨境 · 保守费率。三项同时做 Holm 校正，p ≤ 0.05 且通过所有预注册门槛才能过筛。
+          正式走查窗 · 含跨境 · 保守费率。{Object.keys(d.tests).length} 项同时做 Holm 校正，p ≤ 0.05
+          且通过所有预注册门槛才能过筛。
         </p>
         <div className="et-scroll">
           <table>
@@ -678,7 +782,7 @@ export default function EtfBoard({ offline, connect }: { offline: boolean; conne
             <tbody>
               {Object.entries(d.tests).map(([k, z]) => (
                 <tr key={k}>
-                  <td>{k.replace(/_([^_]*)$/, ' 对 $1')}</td>
+                  <td>{k.includes(' vs ') ? k.replace(' vs ', ' 对 ') : k.replace(/_([^_]*)$/, ' 对 $1')}</td>
                   <td>{signed(z.cagr_gap)}</td>
                   <td>{signed(z.mdd_gap)}</td>
                   <td>{num(z.holm, 4)}</td>
@@ -706,7 +810,7 @@ export default function EtfBoard({ offline, connect }: { offline: boolean; conne
                   <td>{signed(z[win].cagr)}</td>
                   <td>{pct(z[win].mdd)}</td>
                   <td>{z[win].fills}</td>
-                  <td>¥ {num(z[win].commission + z[win].slippage)}</td>
+                  <td>¥ {num(z[win].cost_total)}</td>
                 </tr>
               ))}
             </tbody>

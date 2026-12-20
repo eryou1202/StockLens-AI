@@ -13,6 +13,7 @@ import pyarrow.parquet as pq
 
 from . import schema as s
 from .market import display_names, snapshot
+from . import release
 from ..backtest.ledger import cents, fees
 
 ROOT=Path(__file__).resolve().parents[3]/"data"/"v3_research"
@@ -54,10 +55,26 @@ def read(path,expected=None):
         raise HTTPException(503,"研究快照暂不可读") from None
 
 
+@router.get("/release/status",include_in_schema=False)
+def release_status():
+    return release.status()
+
+
 class Run:
     def __init__(self,run_id):
         if run_id is not None and not STAMP.fullmatch(run_id):
             raise HTTPException(422,"run_id 应为时间戳编号")
+        self.release=None
+        if run_id is None or not allowed(RUNS/run_id/"tournament.json").is_file():
+            r=release.current()
+            if run_id not in (None,r['release_id']):
+                raise HTTPException(404,"批次未发布，请刷新")
+            self.release=r
+            self.folder=release.ARCHIVE
+            self.data=read(self.folder/"tournament.json",r["lab_files"]["tournament.json"])
+            self.q=self.data["quality"]
+            self.day=r["as_of"]
+            return
         if not allowed(RUNS).is_dir():
             raise HTTPException(503,"暂无完成的锦标赛")
         ids=[run_id] if run_id else sorted((p.name for p in RUNS.iterdir()
@@ -74,6 +91,9 @@ class Run:
         self.day=self.q["last"]
 
     def header(self):
+        if self.release:
+            return dict(run_id=self.release['release_id'],dataset='full',as_of=self.day,
+                warnings=['行情取自研究级全量快照。历史 A/B/C/D 回放为旧工程归档，非当前推荐。'])
         return dict(run_id=self.folder.name,dataset=self.q["dataset"],as_of=self.day,
                     warnings=self.data["limitations"])
 
@@ -88,7 +108,7 @@ class Run:
     def book(self,key):
         if key not in self.data["results"]:
             raise HTTPException(404,"本批次没有该组合的实验 5 账本")
-        return read(self.folder/(key+".json"))
+        return read(self.folder/(key+".json"),self.release["lab_files"][key+".json"] if self.release else None)
 
     def pilot(self):
         if self.q["dataset"]!="pilot":
@@ -108,6 +128,8 @@ def ruler(close,stop,take):
 @router.get("/today",response_model=s.Today)
 def today(run_id:str|None=None,route:s.Route="A",include_market:bool=False):
     run=Run(run_id)
+    if run.release:
+        return release.today(run,route,include_market)
     context=read(run.folder/"context.json")
     if context["date"]!=run.day:
         raise HTTPException(409,"行情日期不匹配")
@@ -273,6 +295,8 @@ def pilot_files(run,symbol):
 def stock(symbol:str=Param(pattern=r"^[0-9]{6}\.(SH|SZ)$"),run_id:str|None=None,
           adjust:Literal["qfq","raw"]="qfq"):
     run=Run(run_id)
+    if run.release:
+        return release.stock(run,symbol,adjust)
     bars,event_file=pilot_files(run,symbol)
     bars=[v for v in bars if v["date"]<=run.day]
     if not bars:
@@ -308,6 +332,8 @@ def stock(symbol:str=Param(pattern=r"^[0-9]{6}\.(SH|SZ)$"),run_id:str|None=None,
 def status(run_id:str|None=None):
     run=Run(run_id)
     audit=read(allowed(PILOT/"harvest_audit.json")) if run.q["dataset"]=="pilot" else {}
+    if run.release:
+        audit=dict(sources=run.release['sources'],calendar_coverage=run.release['coverage']['rate'])
     sources=[]
     for name,v in audit.get("sources",{}).items():
         n=v.get("requested_shards",0)
@@ -317,7 +343,25 @@ def status(run_id:str|None=None):
         sources.append(dict(source=name,status=state,attempted=n,successful=good,circuits=trips,
                             rate=v.get("ok_per_second")))
     return dict(**run.header(),full_status="isolated",last_bar=run.day,stocks=run.q["stocks"],
-                sessions=run.q["days"],coverage=audit.get("calendar_coverage"),tier1=run.q["tier1"],
+                sessions=run.q["days"],coverage=audit.get("calendar_coverage"),tier1=bool(run.release) or run.q["tier1"],
                 sources=sources,config=dict(capitals=CAPS,cap=run.data["settings"]["cap"],
                 execution=["E0","E1","E2"],slip_bps=10,minimum_commission=5,commission_bps=3,
                 gate=run.data["settings"]["gate"]))
+
+@router.get("/release/lab-years",include_in_schema=False)
+def archived_years(run_id:str,capital:int=200000,execution:s.Policy="E1"):
+    run=Run(run_id)
+    result={}
+    for route in ROUTES:
+        last=capital*100
+        years={}
+        for row in run.book(run.key(route,execution,capital))['daily']:
+            y=row['date'][:4]
+            if y not in years:
+                initial=peak=last
+                years[y]={'mdd':0.}
+            last=row['nav']
+            peak=max(peak,last)
+            years[y].update(mdd=max(years[y]['mdd'],1-last/peak),net=last/initial-1,end=row['date'])
+        result[route]=years
+    return dict(**run.header(),years=result)

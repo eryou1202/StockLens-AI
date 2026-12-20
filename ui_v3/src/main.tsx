@@ -19,10 +19,16 @@ import {
   ShieldCheck,
   PanelLeft,
   Radio,
+  History,
 } from 'lucide-react'
 import { Session, type Route, type Policy } from './api'
 import { Context, Modal, Seg, TermTooltip as Term } from './ui'
 import Today from './Today'
+import Operations from './Operations'
+import Replay from './Replay'
+import { KeySettings } from './Copilot'
+import { lazy, Suspense } from 'react'
+import { TimerReset } from 'lucide-react'
 import Account from './Account'
 import Screen from './Screen'
 import { PersonalProvider, SaveWarning, useMarket } from './personal'
@@ -33,10 +39,29 @@ import Lab from './Lab'
 import Stock from './Stock'
 import Data from './Data'
 import EtfBoard from './EtfBoard'
+import { latest, openRelease, ReleaseBar, type Release } from './Release'
 
-const pages = ['今日行动', '我的实盘与自选', '选股与行情透视', '策略实验室', '数据中心', 'ETF 实盘看板']
-const icons = [LayoutDashboard, Wallet, CandlestickChart, FlaskConical, Database, ChartNoAxesCombined]
-const slugs = ['today', 'ledger', 'stock', 'lab', 'data', 'etf']
+const pages = [
+  '今日行动',
+  '我的实盘与自选',
+  '选股与行情透视',
+  '策略实验室',
+  '数据中心',
+  'ETF 实盘看板',
+  '逐日拟真复盘',
+  '演练场',
+]
+const icons = [
+  LayoutDashboard,
+  Wallet,
+  CandlestickChart,
+  FlaskConical,
+  Database,
+  ChartNoAxesCombined,
+  History,
+  TimerReset,
+]
+const slugs = ['today', 'ledger', 'stock', 'lab', 'data', 'etf', 'replay', 'sandbox']
 function locationId() {
   return Math.max(0, slugs.indexOf(location.hash.slice(1).split('/')[0]))
 }
@@ -95,19 +120,49 @@ function App() {
     close()
     showCmd(true)
   }, [close])
-  async function changeSource(offline: boolean, restore = false) {
+  const [release, publish] = useState<Release>()
+  const [unavailable, setUnavailable] = useState(false)
+  async function changeSource(offline: boolean) {
     setMenu(false)
     close()
     busy(true)
     const pin = 'sl3.pinned'
-    const next = await Session.start(offline, restore ? (sessionStorage.getItem(pin) ?? undefined) : undefined)
-    if (next.offline) sessionStorage.removeItem(pin)
-    else sessionStorage.setItem(pin, next.first.run_id)
-    load(next)
+    sessionStorage.removeItem(pin)
+    try {
+      const { session: next, r } = offline
+        ? { session: await Session.start(true), r: undefined }
+        : await openRelease()
+      if (r) sessionStorage.setItem(pin, r.release_id)
+      publish(r)
+      load(next)
+      setUnavailable(false)
+    } catch {
+      setUnavailable(true)
+    }
     busy(false)
   }
   useEffect(() => {
-    changeSource(import.meta.env.MODE === 'offline', true)
+    if (!release || connecting || unavailable) return
+    let active = true
+    const check = () =>
+      locationId() !== 7 &&
+      latest()
+        .then((r) => {
+          if (active && r.release_id !== release.release_id) void changeSource(false)
+        })
+        .catch(() => {
+          if (active) setUnavailable(true)
+        })
+    window.addEventListener('focus', check)
+    window.addEventListener('hashchange', check)
+    return () => {
+      active = false
+      window.removeEventListener('focus', check)
+      window.removeEventListener('hashchange', check)
+    }
+  }, [release, connecting, unavailable])
+  useEffect(() => {
+    changeSource(import.meta.env.MODE === 'offline')
     function change() {
       close()
       setId(locationId())
@@ -136,6 +191,19 @@ function App() {
   useEffect(() => {
     expand(false)
   }, [pro])
+  if (unavailable)
+    return (
+      <div className="boot">
+        <Logo />
+        发布清单暂不可用，已停止加载旧行情。
+        <button className="link" onClick={() => changeSource(false)}>
+          重试连接
+        </button>
+        <button className="link" onClick={() => changeSource(true)}>
+          查看历史小样
+        </button>
+      </div>
+    )
   if (!session)
     return (
       <div className="boot">
@@ -214,6 +282,8 @@ function App() {
               <div className="nav-label">日常决策</div>
               {pages.map((p, i) => i < 3 && navItem(p, i))}
               {navItem(pages[5], 5)}
+              {navItem(pages[6], 6)}
+              {navItem(pages[7], 7)}
               <button
                 className="research-toggle"
                 aria-expanded={nav.showResearch}
@@ -259,16 +329,19 @@ function App() {
               <kbd>Ctrl K</kbd>
             </button>
             <div className="grow" />
-            {id !== 5 && <label className="capital row">
-              本金
-              <select value={capital} onChange={(e) => setCapital(+e.target.value)}>
-                {[100000, 200000, 300000].map((n) => (
-                  <option key={n} value={n}>
-                    {n / 10000}万
-                  </option>
-                ))}
-              </select>
-            </label>}
+            {!session.offline && <KeySettings />}
+            {id !== 5 && !(release && [0, 1, 6].includes(id)) && (
+              <label className="capital row">
+                本金
+                <select value={capital} onChange={(e) => setCapital(+e.target.value)}>
+                  {[100000, 200000, 300000].map((n) => (
+                    <option key={n} value={n}>
+                      {n / 10000}万
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <Seg
               items={['简洁模式', '专业模式']}
               value={pro ? '专业模式' : '简洁模式'}
@@ -317,46 +390,62 @@ function App() {
             </button>
           </header>
           <main>
-            {id === 5 ? <EtfBoard offline={session.offline} connect={() => changeSource(false)} /> : <>
-            <div className="between page-title">
-              <div className="row">
-                <h1>{pages[id]}</h1>
-                <span className="badge blue">
-                  <Term termKey="research_only">模拟研究</Term>
-                </span>
+            <ReleaseBar r={release} session={session} id={id} operations />
+            {id === 5 ? (
+              <EtfBoard key={first.run_id} offline={session.offline} connect={() => changeSource(false)} />
+            ) : release && [0, 1, 6].includes(id) ? (
+              <div className="page ops stack" key={id + first.run_id}>
+                {id === 6 ? (
+                  <Replay release={release.release_id} />
+                ) : (
+                  <Operations ledger={id === 1} release={release.release_id} />
+                )}
               </div>
-              <span className="row muted">
-                <CalendarDays size={15} />
-                <Term termKey="as_of">数据基准日</Term>
-                <b>{first.as_of}</b>
-                {first.dataset === 'pilot' && <span className="badge neutral">历史小样</span>}
-              </span>
-            </div>
-            <SaveWarning />
-            {market?.error && <div className="notice">{market.error}</div>}
-            {session.fallback && (
-              <div role="status" className="notice row">
-                <Radio size={16} />
-                后端暂不可用，已切换为完整离线样本。
-                <button className="link" disabled={connecting} onClick={() => changeSource(false)}>
-                  重新连接
-                </button>
-              </div>
+            ) : id === 6 ? (
+              <div className="notice">逐日复盘请连接本地后端。</div>
+            ) : (
+              <>
+                <div className="between page-title">
+                  <div className="row">
+                    <h1>{pages[id]}</h1>
+                    <span className="badge blue">
+                      <Term termKey="research_only">模拟研究</Term>
+                    </span>
+                  </div>
+                  <span className="row muted">
+                    <CalendarDays size={15} />
+                    <b>
+                      {release ? '全量研究快照' : '历史演示'} · {release?.stocks ?? market?.rows.length} 只
+                    </b>
+                    {first.dataset === 'pilot' && <span className="badge neutral">历史小样</span>}
+                  </span>
+                </div>
+                <SaveWarning />
+                {market?.error && <div className="notice">{market.error}</div>}
+                {session.fallback && (
+                  <div role="status" className="notice row">
+                    <Radio size={16} />
+                    后端暂不可用，已切换为完整离线样本。
+                    <button className="link" disabled={connecting} onClick={() => changeSource(false)}>
+                      重新连接
+                    </button>
+                  </div>
+                )}
+                <div className="page stack" key={id + source + first.run_id}>
+                  {id === 0 ? (
+                    <Today />
+                  ) : id === 1 ? (
+                    <Account />
+                  ) : id === 2 ? (
+                    <Screen />
+                  ) : id === 3 ? (
+                    <Lab />
+                  ) : (
+                    <Data />
+                  )}
+                </div>
+              </>
             )}
-            <div className="page stack" key={id + source + first.run_id}>
-              {id === 0 ? (
-                <Today />
-              ) : id === 1 ? (
-                <Account />
-              ) : id === 2 ? (
-                <Screen />
-              ) : id === 3 ? (
-                <Lab />
-              ) : (
-                <Data />
-              )}
-            </div>
-            </>}
           </main>
           {drawer && (
             <Modal drawer close={close}>
@@ -408,4 +497,21 @@ function App() {
     </Context.Provider>
   )
 }
-createRoot(document.getElementById('root')!).render(<App />)
+// Blind practice boots without loading a release, today's signals or stock search.
+const Sandbox = lazy(() => import('./Sandbox'))
+function Workspace() {
+  const [practice, choose] = useState(locationId() === 7)
+  useEffect(() => {
+    function go() {
+      choose(locationId() === 7)
+    }
+    window.addEventListener('hashchange', go)
+    return () => window.removeEventListener('hashchange', go)
+  }, [])
+  return practice ? (
+    <Suspense fallback={<div className="boot">载入独立演练账本…</div>}>
+      <Sandbox />
+    </Suspense>
+  ) : <App />
+}
+createRoot(document.getElementById('root')!).render(<Workspace />)

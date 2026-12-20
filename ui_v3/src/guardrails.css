@@ -1,0 +1,152 @@
+.ops .lamp-green {
+  --lamp: var(--green);
+}
+.ops .lamp-yellow {
+  --lamp: var(--amber);
+}
+.ops .lamp-red {
+  --lamp: var(--red);
+}
+.ops .lamp-unknown {
+  --lamp: var(--muted);
+}
+.ops .guard-rail {
+  border-left: 3px solid var(--lamp);
+  padding: 16px 21px;
+  background:
+    linear-gradient(105deg, color-mix(in srgb, var(--lamp) 6%, transparent), transparent 62%), var(--panel);
+}
+.ops .guard-rail .bar {
+  justify-content: start;
+}
+.ops .lamp-label {
+  color: var(--lamp);
+  font-weight: 600;
+}
+.ops .lamp-label i {
+  display: inline-block;
+  border-radius: 50%;
+  width: 9px;
+  height: 9px;
+  background: var(--lamp);
+  margin-right: 8px;
+}
+.ops .guard-rail ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.ops .guard-rail li {
+  padding: 4px 10px;
+  border-radius: 5px;
+  background: var(--hover);
+  font-size: 13px;
+  color: var(--copy);
+}
+.ops .guard-rail p:last-child,
+.ops .market-check p:last-child {
+  margin-bottom: 0;
+}
+.ops .market-check {
+  padding: 14px 21px;
+}
+.ops .market-check .scroll {
+  max-height: 350px;
+}
+.ops .safety-choice {
+  padding: 17px;
+  background: var(--hover);
+  border-radius: 10px;
+  line-height: 1.6;
+}
+.ops .safety-choice p {
+  margin: 6px 0 12px;
+}
+.ops .cycle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 18px;
+  margin: 13px 0 6px;
+  font-size: 13px;
+  color: var(--copy);
+}
+.ops .cycle b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.ops .gear-modal {
+  width: min(930px, 94vw);
+  max-height: 90dvh;
+  margin: auto;
+  padding: 22px;
+  color: var(--ink);
+  border-radius: 16px;
+  background: var(--overlay);
+  border: 1px solid var(--line);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ops .gear-modal::backdrop {
+  background: rgba(5, 9, 16, 0.74);
+}
+.ops .gear-modal h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 17px;
+}
+.ops .gear-modal h3 {
+  margin-top: 16px;
+}
+.ops .gear-modal .soft {
+  background: var(--panel);
+}
+.ops .gear-modal .primary {
+  margin-top: 10px;
+}
+.ops .gear-modal .scroll {
+  max-height: 37dvh;
+}
+.ops .gear-modal td[colspan] {
+  padding: 0 12px;
+  white-space: normal;
+}
+.ops .fuse {
+  font-size: 12px;
+  color: var(--copy);
+  padding: 7px 0;
+}
+.ops .fuse b {
+  color: var(--lamp);
+}
+.ops .fuse p {
+  color: var(--copy);
+  margin: 4px 0;
+}
+.ops .ticket .fuse {
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+}
+.ops .market-check .primary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ops .guard-rail .bar .link {
+  margin-left: auto;
+}
+.ops .op-card > .guard-rail {
+  margin-top: 14px;
+}
+.ops #topup {
+  scroll-margin-top: 90px;
+}
+@media (max-width: 800px) {
+  .ops .gear-modal .scroll {
+    max-height: none;
+  }
+  .ops .gear-modal {
+    padding: 15px;
+  }
+}

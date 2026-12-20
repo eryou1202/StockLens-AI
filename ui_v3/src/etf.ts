@@ -9,6 +9,7 @@ export type Annual = {
 }
 export type WindowKey = 'walk' | 'all'
 type Metrics = {
+  cost_total: number
   net: number
   cagr: number
   mdd: number
@@ -20,6 +21,7 @@ type Metrics = {
 }
 type Stats = Record<WindowKey, Metrics>
 export type Item = {
+  drawdowns?: Record<WindowKey, number[]>
   stats: Stats
   yearly: Record<string, Annual>
   weights: Record<string, number>
@@ -30,6 +32,9 @@ export type Item = {
 }
 export type Quote = { name: string; close: number; tradable: boolean; cross_border: boolean }
 export type Board = {
+  release_id: string
+  study?: string
+  gear?: { day: string; allocation: number[]; W: number; vol: number; ready: boolean } | null
   run: string
   previous: string
   region: string
@@ -50,6 +55,10 @@ export type Board = {
   ledger_error_fen: number
 }
 export const labels: Record<string, string> = {
+  Regime_3Gear: '三档切换',
+  Bull_Offense: '牛市进攻',
+  Mix50: '固定混合',
+  Matched: '同权益预算',
   B1_Smart: 'B1_Smart',
   RP: 'RP 风险平价',
   Twin: 'Static Twin',
@@ -57,6 +66,10 @@ export const labels: Record<string, string> = {
   B1: 'B1 原版基准',
 }
 export const colors: Record<string, string> = {
+  Regime_3Gear: '#2dbdab',
+  Bull_Offense: '#ef955b',
+  Mix50: '#dc90ba',
+  Matched: '#a3bf7c',
   B1_Smart: '#599bf8',
   RP: '#3ebeab',
   B1: '#c292f9',
@@ -67,6 +80,8 @@ export function curve(d: Board, key: string, win: WindowKey) {
   const start = win === 'walk' ? d.dates.indexOf(d.walk[0]) : 0
   const end = win === 'walk' ? start + d.walk.length : d.dates.length
   const nav = d.items[key].nav
+  const dd = d.items[key].drawdowns?.[win]
+  if (dd) return dd.map((v, i) => ({ day: d.dates[start + i], nav: nav[start + i] / 100, dd: v }))
   let peak = start ? nav[start - 1] : d.capital * 100
   return nav.slice(start, end).map((v, j) => {
     peak = Math.max(peak, v)

@@ -244,11 +244,13 @@ function Review() {
               : '未触及已设纪律线，请核对实际行情。'}
           </div>
           <p className={remain != null && remain < 0 ? 'red' : ''}>
-            {remain == null
-              ? '持仓报价不全，暂停股数试算'
-              : remain < 0
-                ? '已超天气上限 ' + num(-remain) + ' 元'
-                : '总仓剩余空间 ' + num(remain) + ' 元'}
+            {session.first.dataset === 'full'
+              ? '无有效模型仓位上限，请按自己的持仓纪律复核。'
+              : remain == null
+                ? '持仓报价不全，暂停股数试算'
+                : remain < 0
+                  ? '已超天气上限 ' + num(-remain) + ' 元'
+                  : '总仓剩余空间 ' + num(remain) + ' 元'}
           </p>
         </>
       )}
@@ -377,6 +379,33 @@ export default function Today() {
   const query = useData<S['Today']>('today', { route })
   const d = query.data
   const common = d ?? session.first
+  if (session.first.dataset === 'full')
+    return (
+      <>
+        <section className="panel block-panel release-hero">
+          <div>
+            <span className="badge blue">ETF 资产配置</span>
+            <h2>先核对持仓，再看是否需要调整</h2>
+            <p>暂无有效股票推荐。B1 四桶等权与 B0 债现组合用作研究基准，三档切换与纯进攻仅供比较。</p>
+            <a href="#etf" className="primary row">
+              查看 ETF 逐年回撤与配置试算
+            </a>
+          </div>
+          <div>
+            <h2>股票研究归档</h2>
+            <p>六因子 B 独立选股已封存。可查全量行情与历史回放，旧排名不作买卖指引。</p>
+            <a href="#stock" className="link">
+              查看股票行情 →
+            </a>
+            　
+            <a href="#lab" className="link">
+              复核历史实验 →
+            </a>
+          </div>
+        </section>
+        <Review />
+      </>
+    )
   return (
     <>
       {!!common.warnings.length && (
@@ -411,9 +440,7 @@ export default function Today() {
               label={(r) => (
                 <>
                   {r}{' '}
-                  <span>
-                    {pro ? names[r] : { A: '攻守搭配', B: '少换股', C: '盈亏比较', D: '同行强弱' }[r]}
-                  </span>
+                  <span>{pro ? names[r] : { A: '攻守搭配', B: '少换股', C: '盈亏比较', D: '同行强弱' }[r]}</span>
                 </>
               )}
             />

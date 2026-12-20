@@ -251,7 +251,8 @@ function Candles({ data }: { data: S['Stock'] }) {
     const time = chart.timeScale()
     function sync() {
       const range = time.getVisibleLogicalRange()
-      if (range && time.width()) resize({ from: Number(range.from), to: Number(range.to), width: time.width() })
+      if (range && time.width())
+        resize({ from: Number(range.from), to: Number(range.to), width: time.width() })
     }
     const indices = new Map(candles.map((v, i) => [v.date, i]))
     chart.subscribeCrosshairMove((p) => mark(p.time ? indices.get(String(p.time)) : undefined))
@@ -439,13 +440,14 @@ function Candles({ data }: { data: S['Stock'] }) {
   )
 }
 
+import { Copilot } from './Copilot'
 export default function Stock({ initial, remember }: { initial: string; remember?: (s: string) => void }) {
   const { session } = useDesk()
   const { name, rows } = usePersonalBook()
   const [symbol, select] = useState(initial),
     [search, type] = useState(initial),
     [invalid, warn] = useState(false)
-  const [adjust, set] = useState<S['Stock']['adjust']>('qfq')
+  const [adjust, set] = useState<S['Stock']['adjust']>(session.first.dataset === 'full' ? 'raw' : 'qfq')
   const query = useData<S['Stock']>('stocks/' + symbol, { adjust })
   const d = query.data
   function go(s: string) {
@@ -518,6 +520,9 @@ export default function Stock({ initial, remember }: { initial: string; remember
                 {w}
               </div>
             ))}
+          {!session.offline && session.first.dataset === 'full' && (
+            <Copilot label="AI 排雷体检" key={d.symbol} context={{ kind: 'stock', symbol: d.symbol }} />
+          )}
           <Checkup data={d} />
           {d.candles.length ? (
             <Candles key={symbol + adjust} data={d} />

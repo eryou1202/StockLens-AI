@@ -56,3 +56,8 @@ artifacts/
 
 # Notebook checkpoints
 .ipynb_checkpoints/
+
+# 本地密钥与隐私配置（禁止提交）
+.env.local
+.env.*.local
+data/v4_operations/private/
