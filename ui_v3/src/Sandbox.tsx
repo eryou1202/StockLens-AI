@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { ArrowLeft, CalendarDays, FastForward, Flag, Play, RotateCcw, TimerReset } from 'lucide-react'
+import { PinCard, dragCard } from './Chat'
 import { Copilot, KeySettings } from './Copilot'
 import { call, quote, money, sign, type Watch } from './ops'
 import { pct } from './ui'
@@ -249,14 +250,16 @@ function Orders({ p, send }: { p: Practice; send: (x: object) => void }) {
   )
 }
 function Exercise({ p, send }: { p: Practice; send: (x: object) => void }) {
+  const progress = { kind: 'sandbox', label: '演练场 · ' + p.date, rev: p.rev }
   const [custom, choose] = useState(false)
   return (
     <>
-      <section className="op-card sim-clock">
+      <section className="op-card sim-clock" data-scope={p.rev} {...dragCard(progress)}>
         <div className="bar">
           <h1>
             <TimerReset size={23} /> 历史演练场
           </h1>
+          <PinCard chip={progress} />
           <select
             aria-label="选择剧本"
             value={custom ? 'custom' : p.scene}
@@ -330,7 +333,8 @@ function Exercise({ p, send }: { p: Practice; send: (x: object) => void }) {
           </button>
         </div>
         <div className={'practice-alert ' + p.warning.level}>
-          <b>●　我的演练 · {lights[p.warning.level]}</b>　{p.warning.reasons.join(' · ') || '当前未触发预警'}{'　·　'}
+          <b>●　我的演练 · {lights[p.warning.level]}</b>　{p.warning.reasons.join(' · ') || '当前未触发预警'}
+          {'　·　'}
           {p.finished ? '区间结束' : p.review ? '今日复核' : '非复核日'} · 目标生效 {p.signal}
         </div>
         <p className={p.historical_red ? 'history-red' : ''}>
@@ -382,7 +386,7 @@ function Exercise({ p, send }: { p: Practice; send: (x: object) => void }) {
         </form>
         <small>两账同步入金</small>
       </section>
-      <Copilot label="AI 点评本轮演练" context={{ kind: 'sandbox', rev: p.rev }} />
+      <Copilot label="AI 点评本轮演练" context={progress} />
       <Orders p={p} send={send} />
       <section className="op-card">
         <h2>当前持仓</h2>

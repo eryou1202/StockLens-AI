@@ -92,11 +92,11 @@ def test_custom_day_end():
     assert a['finished'] and len(a['curve'])==2 and a['date']=='2024-09-23'
 
 
-def mock_reader(monkeypatch,choices):
+def mock_reader(monkeypatch,content):
     class Reply:
         status_code=200
         def json(self):
-            return dict(choices=[dict(message=dict(content=json.dumps(dict(choices=choices))))])
+            return dict(choices=[dict(message=dict(content=content))])
     def post(endpoint,**kw):
         assert endpoint=='https://api.deepseek.com/chat/completions'
         assert not kw['allow_redirects'] and 'abc123456' not in json.dumps(kw['json'])
@@ -105,7 +105,7 @@ def mock_reader(monkeypatch,choices):
 
 
 def test_key_control(monkeypatch,tmp_path):
-    mock_reader(monkeypatch,[[0,0]])
+    mock_reader(monkeypatch,"OK")
     (tmp_path/'.env.local').write_text('DEEPSEEK_API_KEY=env-abcdef0123')
     for op,last in [('status','0123'),('save','3456'),('test','3456'),('clear',''),('restore','0123')]:
         res=client.post(url+'ai/config',json=dict(op=op,key='abc123456'))
@@ -127,9 +127,9 @@ def test_reader(monkeypatch,x):
     local=run()
     assert local['mode']=='local' and '未配置' in local['notice']
     monkeypatch.setenv('DEEPSEEK_API_KEY','abc123456')
-    mock_reader(monkeypatch,[[0,0]])
+    mock_reader(monkeypatch,"请核对本地数据。")
     assert run()['mode']=='ai'
-    mock_reader(monkeypatch,[['伪造收益',0]])
+    mock_reader(monkeypatch,'')
     assert run()['lines']==local['lines']
     def timeout(*a,**kw):
         raise ai.requests.Timeout('abc123456')

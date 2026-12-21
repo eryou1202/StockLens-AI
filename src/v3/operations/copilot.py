@@ -1,4 +1,4 @@
-"""Local fact cards. The external reader may select evidence and approved coaching only."""
+"""Local evidence and configuration. No AI access to transactional code."""
 from functools import lru_cache
 import json
 import os
@@ -26,48 +26,80 @@ def private():
     return Path(os.getenv('STOCKLENS_PRIVATE_DIR',ROOT/'data/v4_operations/private'))/'secrets.json'
 
 
+def clean(value):
+    if not isinstance(value,str):
+        raise ValueError
+    return value.strip().strip('\ufeff \t\r\n"\'').strip()
+
+
 def read_config():
     path=private()
-    raw=json.loads(path.read_bytes()) if path.exists() else {}
+    raw=json.loads(path.read_text(encoding='utf-8-sig')) if path.exists() else {}
     if not isinstance(raw,dict):
         raise ValueError
     return raw
 
 
-def settings():
+def endpoint(url):
+    from urllib.parse import urlsplit
+    base=clean(url).rstrip('/').removesuffix('/chat/completions').rstrip('/')
+    u=urlsplit(base)
+    if not u.hostname or u.username is not None or u.query or u.fragment or '\\' in base or u.port==0:
+        raise ValueError
+    if u.scheme!='https' and not (u.scheme=='http' and u.hostname in ('127.0.0.1','::1','localhost')):
+        raise ValueError
+    if u.hostname.endswith('.invalid') or re.search(r'[\s\x00-\x1f]',base):
+        raise ValueError
+    return base
+
+
+def settings(raw=None):
     local=Path(os.getenv('STOCKLENS_ENV_FILE',ROOT/'.env.local'))
     cfg={}
     if local.is_file():
         for line in local.read_text(encoding='utf-8-sig').splitlines():
-            key,_,v=line.strip().removeprefix('export ').partition('=')
-            if key.strip().startswith(PREFIX):
-                cfg[key.strip()]=v.strip().strip('"\'')
-    raw=read_config()
+            k,_,v=line.strip().removeprefix('export ').partition('=')
+            if k.strip().startswith(PREFIX):
+                cfg[k.strip()]=clean(v)
+    raw=read_config() if raw is None else raw
     def get(k,default=''):
-        return str(os.getenv(k) or cfg.get(k) or raw.get(k) or default).strip()
-    key='' if raw.get('disabled') else str(raw.get(KEY) or get(KEY)).strip()
-    base=get(PREFIX+'BASE_URL','https://api.deepseek.com').rstrip('/')
+        return clean(raw.get(k) or os.getenv(k) or cfg.get(k) or default)
+    key='' if raw.get('disabled') else get(KEY)
+    base=endpoint(get(PREFIX+'BASE_URL','https://api.deepseek.com'))
     model=get(PREFIX+'MODEL','deepseek-chat')
-    if base not in ('https://api.deepseek.com','https://api.deepseek.com/v1') or not re.fullmatch(r'[A-Za-z0-9._-]{1,80}',model):
+    if not re.fullmatch(r'[A-Za-z0-9._:/@+-]{1,160}',model):
         raise ValueError
-    if key and not re.fullmatch(r'[!-~]{8,512}',key):
+    if key and (not re.fullmatch(r'[!-~]{8,512}',key) or key in base or key in model):
         raise ValueError
     return key,base,model
 
 
 def configure(data):
+    from .chat import probe
     op=data.get('op','status')
     with LOCK:
+        raw=read_config()
         if op in ('save','clear','restore'):
-            raw=read_config()
             if op=='save':
-                v=data.get('key')
-                if not isinstance(v,str) or not re.fullmatch(r'[!-~]{8,512}',v.strip()):
+                key=clean(data.get('key',''))
+                if 'base' in data:
+                    base=endpoint(data['base'])
+                    if not key and base!=settings(raw)[1]:
+                        raise ValueError('切换平台须重新输入密钥')
+                    raw[PREFIX+'BASE_URL']=base
+                if 'model' in data:
+                    raw[PREFIX+'MODEL']=clean(data['model'])
+                if key:
+                    raw.update({KEY:key,'disabled':False})
+                if not settings(raw)[0]:
                     raise ValueError
-                raw.update({KEY:v.strip(),'disabled':False})
             else:
                 raw.pop(KEY,None)
                 raw['disabled']=op=='clear'
+                if op=='restore':
+                    raw.pop(PREFIX+'BASE_URL',None)
+                    raw.pop(PREFIX+'MODEL',None)
+            settings(raw)
             dest=private()
             dest.parent.mkdir(parents=True,exist_ok=True)
             with tempfile.NamedTemporaryFile('w',dir=dest.parent,encoding='utf8',delete=False) as f:
@@ -80,38 +112,45 @@ def configure(data):
                 Path(f.name).unlink(missing_ok=True)
         elif op not in ('status','test'):
             raise ValueError
-        key,base,model=settings()
-    result=dict(configured=bool(key),suffix=key[-4:],model=model,disabled=bool(read_config().get('disabled')))
-    if op=='test' and key:
-        result['ok']=bool(select([['连接检查','仅核对接口可用性']],(key,base,model)))
+        key,base,model=settings(raw)
+    result=dict(configured=bool(key),suffix=key[-4:],model=model,base=base,disabled=bool(raw.get('disabled')))
+    if op=='test':
+        result.update(probe((key,base,model)))
     return result
 
 
-def select(cards,config):
-    key,base,model=config
-    system=('你是纪律复盘教练。只依据事实，优先解释风险、实际费用与可核偏差。'
-            '选择最多三条最重要且互补的事实索引及对应解释索引，均从零开始。'
-            '每行首列是事实，其余列为可选点评。只输出 JSON，例如 {"choices":[[0,0]]}。禁止自由文本、预测和买卖建议。')
-    try:
-        response=requests.post(base+'/chat/completions',headers={'Authorization':'Bearer '+key},
-            json=dict(model=model,messages=[dict(role='system',content=system),
-                 dict(role='user',content=json.dumps(cards,ensure_ascii=False))],
-                 response_format={'type':'json_object'},max_tokens=512,temperature=0),
-            timeout=(3,10),allow_redirects=False)
-        if response.status_code!=200:
-            return []
-        obj=json.loads(response.json()['choices'][0]['message']['content'])
-        choices=obj['choices']
-        if set(obj)!={'choices'} or type(choices)!=list or not 1<=len(choices)<=3:
-            return []
-        selected={}
-        for i,j in choices:
-            if type(i)!=int or type(j)!=int or not 0<=i<len(cards) or not 0<=j<len(cards[i])-1 or i in selected:
-                return []
-            selected[i]=cards[i][0]+' '+cards[i][j+1]
-        return list(selected.values())
-    except (requests.RequestException,ValueError,KeyError,IndexError,TypeError,AttributeError):
-        return []
+def readonly(path,sql):
+    import sqlite3
+    from contextlib import closing
+    if not path.exists():
+        return None
+    with closing(sqlite3.connect(path.resolve().as_uri()+'?mode=ro',uri=True,timeout=2)) as db:
+        db.execute('PRAGMA query_only=ON')
+        return db.execute(sql).fetchone()
+
+
+def practice():
+    root=Path(os.getenv('STOCKLENS_SANDBOX_DIR',release.DATA.parent/'v4_operations'))
+    row=readonly(root/'sandbox.sqlite','SELECT rev,state FROM training WHERE id=1')
+    if not row:
+        raise ValueError
+    state=json.loads(row[1])
+    if state['release']!=tape().rid:
+        raise ValueError
+    return dict(sandbox.simulate(state),rev=row[0])
+
+
+def desk(demo,concentrate=True,deposit='0'):
+    from .account import empty,reconcile
+    from .api import present
+    root=Path(os.getenv('STOCKLENS_ACCOUNT_DIR',release.DATA.parent/'v4_operations/private'))
+    row=readonly(root/('demo.sqlite' if demo else 'personal.sqlite'),
+                 'SELECT payload FROM revisions ORDER BY rev DESC LIMIT 1')
+    b=json.loads(row[0]) if row else empty()
+    reconcile(b)
+    if b.get('pending_day')!=tape().days[-1]:
+        b['pending']=None
+    return present(b,demo,deposit,True,concentrate)
 
 
 @lru_cache(maxsize=2)
@@ -178,7 +217,7 @@ def facts(x):
     if kind=='stock':
         return stock(x['symbol'])
     if kind=='sandbox':
-        p=sandbox.session()
+        p=practice()
         if x.get('rev')!=p['rev']:
             raise ValueError
         rows=p['curve']
@@ -210,8 +249,7 @@ def facts(x):
                 [f"晚一天相对严格执行的净值差 {gap/100:+.2f} 元。",'仅为同期对照，不能据此预测延迟收益。']]
     if kind not in ('today','ledger') or type(x.get('demo'))!=bool:
         raise ValueError
-    from .api import account
-    data=account(x['demo'],concentrate=x.get('concentrate') is not False)
+    data=desk(x['demo'],concentrate=x.get('concentrate') is not False)
     b,p,m=data['book'],data['plan'],data['mirrors']
     if x.get('rev')!=b['rev']:
         raise ValueError
@@ -235,14 +273,5 @@ def facts(x):
 
 
 def explain(x):
-    cards=facts(x)
-    try:
-        cfg=settings()
-    except (ValueError,OSError):
-        cfg=None
-    lines=select(cards,cfg) if cfg and cfg[0] else []
-    if x['kind']=='sandbox' and len(lines)!=len(cards):
-        lines=[]
-    return dict(mode='ai' if lines else 'local',notice='' if lines else
-                ('未配置 DeepSeek，以下为本地核对。' if cfg and not cfg[0] else '副驾暂不可用，已切换本地核对。'),
-                lines=lines or [c[0]+' '+c[1] for c in cards])
+    from .chat import explain_once
+    return explain_once(x)

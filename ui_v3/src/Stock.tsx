@@ -20,6 +20,8 @@ function Checkup({ data }: { data: S['Stock'] }) {
   const { pro } = useDesk()
   const { quotes } = usePersonalBook()
   const q = quotes.get(data.symbol)
+  const chip = { kind: 'stock', symbol: data.symbol, label: data.symbol + ' · 排雷' }
+  const live = !useDesk().session.offline
   const h = health(data.candles)
   const trend =
     h.trend == null
@@ -46,9 +48,10 @@ function Checkup({ data }: { data: S['Stock'] }) {
           ? '当日成交偏淡，注意流动性'
           : '当日成交额接近近期平均水平'
   return (
-    <section className="panel block-panel diagnosis">
+    <section className="panel block-panel diagnosis" {...(live ? dragCard(chip) : {})}>
       <div className="between wrap">
         <h2>{q?.name || data.symbol} · 个股体检</h2>
+        {live && <PinCard chip={chip} />}
         <span className="muted">{data.adjust === 'raw' ? '原始价含除权跳空' : '前复权口径'} · 近 20 日</span>
       </div>
       <div className="three">
@@ -440,6 +443,7 @@ function Candles({ data }: { data: S['Stock'] }) {
   )
 }
 
+import { PinCard, dragCard } from './Chat'
 import { Copilot } from './Copilot'
 export default function Stock({ initial, remember }: { initial: string; remember?: (s: string) => void }) {
   const { session } = useDesk()

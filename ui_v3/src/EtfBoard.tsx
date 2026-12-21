@@ -66,9 +66,18 @@ function locate(e: MouseEvent, n: number, left: number, right: number) {
   const t = (((e.clientX - x) * 1000) / width - left) / (right - left)
   return Math.max(0, Math.min(n - 1, Math.floor(t * n)))
 }
+import { PinCard, dragCard } from './Chat'
 function Matrix({ d, focus, set }: { d: Board; focus: string; set: (k: string) => void }) {
   const [view, show] = useState('both'),
     [hover, select] = useState(-1)
+  const matrix = {
+    kind: 'matrix',
+    label: '逐年战绩 · ' + focus,
+    focus,
+    fee: d.fee,
+    region: d.region,
+    study: d.study ?? 'stage25',
+  }
   const item = d.items[focus],
     years = Object.keys(item.yearly)
   const names = d.strategies
@@ -87,7 +96,7 @@ function Matrix({ d, focus, set }: { d: Board; focus: string; set: (k: string) =
   const active = years[hover]
   const [detail, toggle] = useState(false)
   return (
-    <section className="et-panel matrix">
+    <section className="et-panel matrix" {...dragCard(matrix)}>
       <div className="et-bar">
         <h2>
           <BarChart3 />
@@ -96,6 +105,7 @@ function Matrix({ d, focus, set }: { d: Board; focus: string; set: (k: string) =
             {years[0]} – {years.at(-1)}
           </span>
         </h2>
+        <PinCard chip={matrix} />
         <Switch items={{ both: '收益与回撤', net: '全部收益', mdd: '全部回撤' }} value={view} set={show} />
       </div>
       <div className="et-key">

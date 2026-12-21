@@ -26,6 +26,7 @@ import { Context, Modal, Seg, TermTooltip as Term } from './ui'
 import Today from './Today'
 import Operations from './Operations'
 import Replay from './Replay'
+import { ChatHost } from './Chat'
 import { KeySettings } from './Copilot'
 import { lazy, Suspense } from 'react'
 import { TimerReset } from 'lucide-react'
@@ -38,7 +39,7 @@ import './product.css'
 import Lab from './Lab'
 import Stock from './Stock'
 import Data from './Data'
-import EtfBoard from './EtfBoard'
+const EtfBoard = lazy(() => import('./EtfBoard'))
 import { latest, openRelease, ReleaseBar, type Release } from './Release'
 
 const pages = [
@@ -392,7 +393,9 @@ function App() {
           <main>
             <ReleaseBar r={release} session={session} id={id} operations />
             {id === 5 ? (
-              <EtfBoard key={first.run_id} offline={session.offline} connect={() => changeSource(false)} />
+              <Suspense fallback={<div role="status">载入 ETF 实盘看板…</div>}>
+                <EtfBoard key={first.run_id} offline={session.offline} connect={() => changeSource(false)} />
+              </Suspense>
             ) : release && [0, 1, 6].includes(id) ? (
               <div className="page ops stack" key={id + first.run_id}>
                 {id === 6 ? (
@@ -508,10 +511,16 @@ function Workspace() {
     window.addEventListener('hashchange', go)
     return () => window.removeEventListener('hashchange', go)
   }, [])
-  return practice ? (
-    <Suspense fallback={<div className="boot">载入独立演练账本…</div>}>
-      <Sandbox />
-    </Suspense>
-  ) : <App />
+  return (
+    <ChatHost sandbox={practice} key={String(practice)}>
+      {practice ? (
+        <Suspense fallback={<div className="boot">载入独立演练账本…</div>}>
+          <Sandbox />
+        </Suspense>
+      ) : (
+        <App />
+      )}
+    </ChatHost>
+  )
 }
 createRoot(document.getElementById('root')!).render(<Workspace />)

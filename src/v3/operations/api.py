@@ -38,7 +38,15 @@ def configure(data:dict):
     try:
         return copilot.configure(data)
     except (OSError,ValueError,TypeError,AttributeError):
-        raise HTTPException(422,'请检查本地密钥格式、官方服务地址与文件权限') from None
+        raise HTTPException(422,'请检查密钥、模型、HTTPS 地址或文件权限。更换平台请重新输入对应密钥。') from None
+
+
+@router.post('/ai/chat')
+def dialogue(data:dict):
+    from fastapi.responses import StreamingResponse
+    from .chat import stream
+    return StreamingResponse(stream(data),media_type='text/event-stream',
+                             headers={'Cache-Control':'no-store','X-Accel-Buffering':'no'})
 
 
 @router.post('/ai/explain')
@@ -82,7 +90,13 @@ def preview_switch(strategy:str,demo:bool=False,concentrate:bool=True):
 @router.get('/account')
 def account(demo:bool=False,deposit:str='0',mirrors:bool=True,concentrate:bool=True):
     try:
-        b=transact(demo)
+        return present(transact(demo),demo,deposit,mirrors,concentrate)
+    except ValueError as exc:
+        raise HTTPException(422,str(exc)) from exc
+
+
+def present(b,demo,deposit,mirrors,concentrate):
+    try:
         addition=scaled(deposit)
         a=plan(b,addition,concentrate=concentrate)
         if not addition and b['pending'] is not None:

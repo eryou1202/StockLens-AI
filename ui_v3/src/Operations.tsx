@@ -8,6 +8,7 @@ import Ledger from './Ledger'
 import RecordEditor from './RecordEditor'
 import { call, money, quote, sign, direction, kind, type Change, type Desk, type Job, type Save } from './ops'
 import './operations.css'
+import { PinCard, dragCard } from './Chat'
 import { Copilot, PoolSwitch } from './Copilot'
 
 export function Deviations({ rows, band = true }: { rows: Change[]; band?: boolean }) {
@@ -69,10 +70,14 @@ export function Deviations({ rows, band = true }: { rows: Change[]; band?: boole
   )
 }
 
+function fund(o: { symbol: string; name: string }, extra = {}) {
+  return { kind: 'fund', symbol: o.symbol, label: o.symbol + ' ' + o.name, ...extra }
+}
 function Ticket({ o, save, disabled }: { o: Job; save: Save; disabled: boolean }) {
   const [open, toggle] = useState(false)
   return (
-    <section className="ticket">
+    <section className="ticket" {...dragCard(fund(o))}>
+      <PinCard chip={fund(o)} />
       <div className="bar">
         <b className={o.side === 'buy' ? 'gain' : 'loss'}>
           T+{o.lag} · {direction(o.side)} {num(o.shares, 0)} 份
@@ -159,6 +164,13 @@ function Actions({
   const [preview, show] = useState<Desk['plan']>()
   const [error, fail] = useState('')
   const active = p.orders.length > 0
+  const today = {
+    kind: 'today',
+    rev: b.rev,
+    demo: d.demo,
+    label: b.strategy + ' · ' + p.as_of,
+    concentrate: p.comparison?.enabled,
+  }
   const stocks = p.holds.filter((x) => !x.etf)
   const [pending, wait] = useState(false)
   async function previewCash(concentrate = true) {
@@ -185,7 +197,7 @@ function Actions({
   }
   return (
     <>
-      <section className={'op-card hero ' + (active ? 'focus' : '')}>
+      <section {...dragCard(today)} className={'op-card hero ' + (active ? 'focus' : '')}>
         <div className="hero-icon">{active ? <ArrowRightLeft /> : <ShieldCheck />}</div>
         <div>
           <div className="eyebrow">{gears[b.strategy]}</div>
@@ -213,6 +225,7 @@ function Actions({
           <small>持仓估值基于 {p.as_of} 收盘。复核日按自然季末工作日预计，以实际交易日为准。</small>
         </div>
         <div className="hero-end">
+          <PinCard chip={today} />
           {b.events.length ? (
             <>
               <span>ETF 账户资产</span>
@@ -299,7 +312,16 @@ function Actions({
               </p>
               <PoolSwitch info={preview.comparison} onChange={(v) => void previewCash(v)} />
               {preview.orders.map((o) => (
-                <div className="bar" key={o.symbol}>
+                <div
+                  className="bar"
+                  key={o.symbol}
+                  {...dragCard(
+                    fund(o, { deposit: cash, concentrate: preview.comparison?.enabled, rev: b.rev }),
+                  )}
+                >
+                  <PinCard
+                    chip={fund(o, { deposit: cash, concentrate: preview.comparison?.enabled, rev: b.rev })}
+                  />
                   <b>
                     {o.name} · {o.symbol}
                   </b>{' '}
@@ -502,9 +524,10 @@ function Personal({ d, save }: { d: Desk; save: Save }) {
                   </thead>
                   <tbody>
                     {d.plan.holds.map((h) => (
-                      <tr key={h.symbol}>
+                      <tr key={h.symbol} {...(h.etf ? dragCard(fund(h, { rev: d.book.rev })) : {})}>
                         <td>
-                          {h.name} <small>{h.symbol}</small>
+                          {h.name} <small>{h.symbol}</small>{' '}
+                          {h.etf && <PinCard chip={fund(h, { rev: d.book.rev })} />}
                         </td>
                         <td>{num(h.shares, 0)}</td>
                         <td>{quote(h.price)}</td>
@@ -663,7 +686,13 @@ export default function Operations({ ledger, release }: { ledger: boolean; relea
       <Copilot
         key={[demo, d.book.rev, pool, d.quotes.checked, ledger].join('-')}
         label={ledger ? 'AI 复盘我的操作' : 'AI 解读今日态势'}
-        context={{ kind: ledger ? 'ledger' : 'today', rev: d.book.rev, demo, concentrate: pool }}
+        context={{
+          label: d.book.strategy + ' · ' + d.plan.as_of,
+          kind: ledger ? 'ledger' : 'today',
+          rev: d.book.rev,
+          demo,
+          concentrate: pool,
+        }}
       />
       {next && <SwitchDialog d={d} next={next} save={save} close={() => shift('')} />}
       {d.book.scheduled && (
